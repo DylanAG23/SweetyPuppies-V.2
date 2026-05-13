@@ -23,8 +23,13 @@ app.use('/api/mascotas', require('./routes/mascotas'));
 app.use('/api/cliente/mascotas', require('./routes/clienteMascotas'));
 app.use('/api/cliente/citas', require('./routes/clienteCitas'));
 app.use('/api/cliente/historial', require('./routes/clienteHistorial'));
+app.use('/api/cliente/tienda', require('./routes/clienteTienda'));
+app.use('/api/cliente/carrito', require('./routes/clienteCarrito'));
+app.use('/api/cliente/pedidos', require('./routes/clientePedidos'));
+app.use('/api/cliente/pagos', require('./routes/clientePagos'));
 app.use('/api/admin/agenda', require('./routes/adminAgenda'));
 app.use('/api/admin/gestion', require('./routes/adminGestion'));
+app.use('/api/admin/inventario', require('./routes/adminInventario'));
 app.use('/api/servicios', require('./routes/servicios'));
 app.use('/api/citas', require('./routes/citas'));
 app.use('/api/contenido', require('./routes/contenido'));
@@ -53,6 +58,7 @@ const appRoutes = [
   '/admin/gestion/citas',
   '/admin/gestion/servicios',
   '/admin/servicios',
+  '/admin/inventario',
   '/admin/adicionales',
   '/admin/tarifas',
   '/admin/bloqueos',
@@ -66,6 +72,10 @@ const appRoutes = [
   '/cliente/citas/nueva',
   '/cliente/historial',
   '/cliente/perfil',
+  '/cliente/tienda',
+  '/cliente/carrito',
+  '/cliente/pedido',
+  '/cliente/pago',
   '/clientes',
   '/mascotas',
   '/servicios',

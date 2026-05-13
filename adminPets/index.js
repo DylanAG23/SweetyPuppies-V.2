@@ -1,4 +1,5 @@
 const { listAdminPets } = require('./application/useCases/listAdminPets');
+const { listAdminDogBreeds } = require('./application/useCases/listAdminDogBreeds');
 const { getAdminPetDetail } = require('./application/useCases/getAdminPetDetail');
 const { getAdminPetHistory } = require('./application/useCases/getAdminPetHistory');
 const { updateAdminPet } = require('./application/useCases/updateAdminPet');
@@ -6,15 +7,18 @@ const { createAdminPetsController } = require('./infrastructure/http/adminPetsCo
 const { PostgresAdminPetsRepository } = require('./infrastructure/repositories/PostgresAdminPetsRepository');
 const search = require('./domain/services/petSearch');
 const profile = require('./domain/services/petProfile');
+const breedCatalog = require('../shared/dogBreedCatalog');
 
 function createAdminPetsModule() {
   const dependencies = {
     petsRepository: new PostgresAdminPetsRepository(),
     search,
-    profile
+    profile,
+    breedCatalog
   };
 
   const useCases = {
+    listAdminDogBreeds: (sessionUser) => listAdminDogBreeds(dependencies, sessionUser),
     listAdminPets: (sessionUser, query) => listAdminPets(dependencies, sessionUser, query),
     getAdminPetDetail: (sessionUser, identifier) => getAdminPetDetail(dependencies, sessionUser, identifier),
     getAdminPetHistory: (sessionUser, identifier) => getAdminPetHistory(dependencies, sessionUser, identifier)

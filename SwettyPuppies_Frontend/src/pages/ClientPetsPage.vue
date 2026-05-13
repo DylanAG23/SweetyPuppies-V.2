@@ -4,6 +4,7 @@ import { apiDelete, apiForm, apiGet, apiPatch } from '@/lib/api'
 import { navigateTo } from '@/lib/navigation'
 import { logoutToLogin, requireRole } from '@/lib/session'
 import ClientSiteHeader from '@/components/ClientSiteHeader.vue'
+import DogBreedSelect from '@/components/DogBreedSelect.vue'
 
 type Pet = {
   id: string
@@ -39,6 +40,17 @@ type PetResponse = {
   success: boolean
   message?: string
   mascota: Pet
+}
+
+type BreedOption = {
+  value: string
+  label: string
+  icon?: string | null
+}
+
+type DogBreedCatalogResponse = {
+  success: boolean
+  razas: BreedOption[]
 }
 
 const fallbackPetImage = '/img/mascota1.png'
@@ -87,6 +99,7 @@ const isEditFormOpen = ref(false)
 const isDetailOpen = ref(false)
 const isConfirmDialogOpen = ref(false)
 const mascotas = ref<Pet[]>([])
+const breedOptions = ref<BreedOption[]>([])
 const selectedPet = ref<Pet | null>(null)
 const previewMascotaUrl = ref('')
 const previewCarnetUrl = ref('')
@@ -149,12 +162,22 @@ onMounted(async () => {
     return
   }
 
-  await loadPets()
+  await Promise.all([loadBreedCatalog(), loadPets()])
 
   if (window.location.pathname.toLowerCase() === '/cliente/mascotas/nueva') {
     openCreateSection()
   }
 })
+
+async function loadBreedCatalog() {
+  try {
+    const data = await apiGet<DogBreedCatalogResponse>('/api/cliente/mascotas/catalogo/razas')
+    breedOptions.value = data.razas
+  } catch (caughtError) {
+    console.warn('No se pudo cargar el catalogo de razas:', caughtError)
+    breedOptions.value = []
+  }
+}
 
 async function loadPets() {
   loading.value = true
@@ -636,7 +659,13 @@ function goTo(path: string) {
 
             <label class="field-block">
               <span>Raza</span>
-              <input v-model.trim="form.raza" type="text" maxlength="80" placeholder="Ejemplo: Shih Tzu">
+              <DogBreedSelect
+                v-model="form.raza"
+                :options="breedOptions"
+                :disabled="saving"
+                placeholder="Selecciona una raza o usa Criollo"
+                search-placeholder="Busca una raza..."
+              />
             </label>
 
             <label class="field-block">
@@ -889,7 +918,13 @@ function goTo(path: string) {
 
             <label class="field-block">
               <span>Raza</span>
-              <input v-model.trim="form.raza" type="text" maxlength="80" placeholder="Ejemplo: Shih Tzu">
+              <DogBreedSelect
+                v-model="form.raza"
+                :options="breedOptions"
+                :disabled="saving"
+                placeholder="Selecciona una raza o usa Criollo"
+                search-placeholder="Busca una raza..."
+              />
             </label>
 
             <label class="field-block">

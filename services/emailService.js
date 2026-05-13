@@ -379,6 +379,123 @@ Motivo de cancelación: ${reasonLabel}
   });
 }
 
+async function sendStorePurchaseEmail({ email, pedido, recipientRole = 'cliente' }) {
+  const isBusinessRecipient = recipientRole === 'negocio';
+  const items = Array.isArray(pedido?.items) ? pedido.items : [];
+  const customerName = pedido?.cliente?.nombre || 'Cliente Sweety Puppies';
+  const firstItemName = items[0]?.nombreArticulo || 'articulos de tienda';
+  const itemRowsHtml = items.length
+    ? items
+        .map(
+          (item) => `
+            <tr>
+              <td style="padding:10px 0; color:#5f4557;">${item.nombreArticulo}</td>
+              <td style="padding:10px 0; color:#5f4557; text-align:center;">${item.cantidad}</td>
+              <td style="padding:10px 0; color:#5f4557; text-align:right;">${formatCurrency(item.subtotal)}</td>
+            </tr>
+          `
+        )
+        .join('')
+    : '<tr><td colspan="3" style="padding:10px 0; color:#5f4557;">Este pedido no incluyo articulos de tienda.</td></tr>';
+
+  const itemLinesText = items.length
+    ? items.map((item) => `- ${item.nombreArticulo} x${item.cantidad}: ${formatCurrency(item.subtotal)}`).join('\n')
+    : '- Sin articulos de tienda';
+
+  const subject = isBusinessRecipient
+    ? `Nueva compra en tienda - ${pedido.numeroPedido}`
+    : `Confirmacion de compra en tienda - ${pedido.numeroPedido}`;
+
+  const title = isBusinessRecipient
+    ? `${customerName} compro ${firstItemName} en Sweety Puppies`
+    : `Has comprado ${firstItemName} en la web de Sweety Puppies`;
+
+  const copy = isBusinessRecipient
+    ? `Se registro una compra pagada en tienda. Aqui tienes el resumen del pedido y el monto total recibido.`
+    : `Tu compra fue confirmada correctamente. Aqui puedes revisar el resumen de los articulos adquiridos y el valor pagado.`;
+
+  const summaryRows = isBusinessRecipient
+    ? [
+        ['Cliente', customerName],
+        ['Correo del cliente', pedido?.cliente?.email || 'Sin correo registrado'],
+        ['Numero de pedido', pedido.numeroPedido],
+        ['Subtotal tienda', formatCurrency(pedido.subtotalArticulos)],
+        ['Total del pedido', formatCurrency(pedido.total)]
+      ]
+    : [
+        ['Numero de pedido', pedido.numeroPedido],
+        ['Articulos comprados', String(items.length)],
+        ['Subtotal tienda', formatCurrency(pedido.subtotalArticulos)],
+        ['Total pagado', formatCurrency(pedido.total)]
+      ];
+
+  const summaryRowsHtml = summaryRows
+    .map(
+      ([label, value]) => `
+        <tr>
+          <td style="padding:10px 0; color:#8f176e; font-weight:700; width:190px;">${label}</td>
+          <td style="padding:10px 0; color:#5f4557;">${value}</td>
+        </tr>
+      `
+    )
+    .join('');
+
+  const html = `
+    <div style="margin:0; padding:32px 16px; background:linear-gradient(180deg,#fff7fb 0%,#fff0f8 100%); font-family:Arial,sans-serif; color:#4b2d40;">
+      <div style="max-width:680px; margin:0 auto; background:#ffffff; border-radius:28px; overflow:hidden; box-shadow:0 18px 50px rgba(188,93,160,0.18); border:1px solid #ffd9ed;">
+        <div style="padding:28px 32px; background:linear-gradient(135deg,#ffd7ec 0%,#ffeaf5 50%,#def7f4 100%); text-align:center;">
+          <div style="display:inline-block; background:#ffffff; color:#9c0076; font-weight:700; font-size:13px; padding:8px 14px; border-radius:999px; margin-bottom:14px;">
+            Sweety Puppies
+          </div>
+          <h1 style="margin:0; font-size:30px; line-height:1.1; color:#8f176e;">${title}</h1>
+          <p style="margin:14px 0 0; font-size:16px; color:#6e4b60;">${copy}</p>
+        </div>
+        <div style="padding:32px;">
+          <table style="width:100%; border-collapse:collapse; margin-bottom:24px;">${summaryRowsHtml}</table>
+
+          <div style="padding:22px; border-radius:22px; background:linear-gradient(135deg,#fff2fa 0%,#fefbff 100%); border:1px dashed #f2b4dc;">
+            <p style="margin:0 0 14px; color:#8f176e; font-weight:700;">Articulos del pedido</p>
+            <table style="width:100%; border-collapse:collapse;">
+              <thead>
+                <tr>
+                  <th style="padding:0 0 10px; text-align:left; color:#8f176e;">Articulo</th>
+                  <th style="padding:0 0 10px; text-align:center; color:#8f176e;">Cantidad</th>
+                  <th style="padding:0 0 10px; text-align:right; color:#8f176e;">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>${itemRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+        <div style="padding:22px 32px; background:#fff7fb; border-top:1px solid #ffe2f1; text-align:center;">
+          <p style="margin:0; font-size:13px; color:#8a6a7c;">Sweety Puppies - tienda y cuidado con mucho estilo</p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const text = `
+Sweety Puppies
+
+${title}
+
+${copy}
+
+${summaryRows.map(([label, value]) => `${label}: ${value}`).join('\n')}
+
+Articulos del pedido:
+${itemLinesText}
+  `.trim();
+
+  return sendMail({
+    to: email,
+    subject,
+    html,
+    text,
+    fallbackLogLine: `[${new Date().toISOString()}] COMPRA_TIENDA_${recipientRole.toUpperCase()} ${email} => ${pedido.numeroPedido} / ${customerName} / ${formatCurrency(pedido.total)}\n`
+  });
+}
+
 async function sendMail({ to, subject, html, text, fallbackLogLine, previewCode = null }) {
   const mailFrom = process.env.MAIL_FROM;
   const resendApiKey = process.env.RESEND_API_KEY;
@@ -470,5 +587,6 @@ module.exports = {
   sendAppointmentRequestEmail,
   sendAppointmentStatusEmail,
   sendAppointmentCancellationEmail,
+  sendStorePurchaseEmail,
   verificationLogPath
 };

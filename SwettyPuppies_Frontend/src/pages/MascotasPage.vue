@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { apiGet, apiPatch } from '@/lib/api'
 import { logoutToLogin, requireRole } from '@/lib/session'
 import AdminSiteHeader from '@/components/AdminSiteHeader.vue'
+import DogBreedSelect from '@/components/DogBreedSelect.vue'
 
 type PetListItem = {
   id: string
@@ -58,6 +59,8 @@ type PetsListResponse = { success: boolean; mascotas: PetListItem[]; search: str
 type PetDetailResponse = { success: boolean; mascota: PetDetail }
 type PetHistoryResponse = { success: boolean; mascotaId: string; historial: PetHistoryItem[] }
 type PetUpdateResponse = { success: boolean; message: string; mascota: PetDetail }
+type BreedOption = { value: string; label: string; icon?: string | null }
+type DogBreedCatalogResponse = { success: boolean; razas: BreedOption[] }
 
 const currentPath = window.location.pathname.toLowerCase()
 const loading = ref(true)
@@ -70,6 +73,7 @@ const toast = ref('')
 const searchTerm = ref('')
 const appliedSearch = ref('')
 const pets = ref<PetListItem[]>([])
+const breedOptions = ref<BreedOption[]>([])
 const selectedPet = ref<PetDetail | null>(null)
 const selectedHistory = ref<PetHistoryItem | null>(null)
 const petHistory = ref<PetHistoryItem[]>([])
@@ -108,8 +112,18 @@ onMounted(async () => {
     loading.value = false
     return
   }
-  await loadPets()
+  await Promise.all([loadBreedCatalog(), loadPets()])
 })
+
+async function loadBreedCatalog() {
+  try {
+    const data = await apiGet<DogBreedCatalogResponse>('/api/mascotas/catalogo/razas')
+    breedOptions.value = data.razas
+  } catch (caughtError) {
+    console.warn('No se pudo cargar el catalogo de razas:', caughtError)
+    breedOptions.value = []
+  }
+}
 
 async function loadPets(search = appliedSearch.value) {
   loading.value = true
@@ -447,7 +461,16 @@ function formatBoolean(value: boolean | null) {
                 <strong>Editar mascota</strong>
                 <div class="edit-grid">
                   <label class="field"><span>Nombre</span><input v-model="petForm.nombre" type="text"></label>
-                  <label class="field"><span>Raza</span><input v-model="petForm.raza" type="text"></label>
+                  <label class="field">
+                    <span>Raza</span>
+                    <DogBreedSelect
+                      v-model="petForm.raza"
+                      :options="breedOptions"
+                      :disabled="savingPet"
+                      placeholder="Selecciona una raza o usa Criollo"
+                      search-placeholder="Busca una raza..."
+                    />
+                  </label>
                   <label class="field">
                     <span>Tamano</span>
                     <select v-model="petForm.tamano">

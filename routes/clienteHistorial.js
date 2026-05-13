@@ -117,6 +117,34 @@ const { controller } = createClientHistoryModule();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *
+ * /cliente/historial/compras/{id}:
+ *   get:
+ *     summary: Obtiene el detalle de una compra de tienda del cliente
+ *     tags: [Cliente Historial]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       200:
+ *         description: Detalle de compra obtenido
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 compra:
+ *                   type: object
+ *                   additionalProperties: true
  */
 
 router.use(authenticateToken, authorizeRoles('cliente'));
@@ -124,5 +152,6 @@ router.use(authenticateToken, authorizeRoles('cliente'));
 router.get('/', controller.getHistory);
 router.get('/citas/:id', controller.getCurrentAppointmentDetail);
 router.get('/servicios/:id', controller.getCompletedServiceDetail);
+router.get('/compras/:id', controller.getStorePurchaseDetail);
 
 module.exports = router;

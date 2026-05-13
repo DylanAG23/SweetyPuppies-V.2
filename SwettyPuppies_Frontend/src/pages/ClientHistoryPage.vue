@@ -105,10 +105,51 @@ type CompletedServiceDetail = {
   precioFinal: number | null
 }
 
+type StorePurchase = {
+  id: string
+  numeroPedido: string
+  fechaPago: string
+  metodoPago: string | null
+  citaId: string | null
+  subtotalCita: number | null
+  subtotalArticulos: number | null
+  total: number | null
+  totalLineas: number
+  totalUnidades: number
+  articulosResumen: string | null
+  mascotaNombre: string | null
+  servicioNombre: string | null
+}
+
+type StorePurchaseDetail = {
+  id: string
+  numeroPedido: string
+  citaId: string | null
+  subtotalCita: number | null
+  subtotalArticulos: number | null
+  total: number | null
+  metodoPago: string | null
+  fechaPago: string
+  referenciaPago: string | null
+  mascotaNombre: string | null
+  servicioNombre: string | null
+  citaFecha: string | null
+  items: Array<{
+    id: string
+    articuloId: string | null
+    nombreArticulo: string
+    categoriaNombre: string | null
+    precioUnitario: number | null
+    cantidad: number | null
+    subtotal: number | null
+  }>
+}
+
 type HistoryResponse = {
   success: boolean
   citasActuales: CurrentAppointment[]
   serviciosRealizados: CompletedService[]
+  comprasTienda: StorePurchase[]
   mascotas: PetOption[]
 }
 
@@ -120,6 +161,11 @@ type AppointmentDetailResponse = {
 type CompletedServiceDetailResponse = {
   success: boolean
   servicio: CompletedServiceDetail
+}
+
+type StorePurchaseDetailResponse = {
+  success: boolean
+  compra: StorePurchaseDetail
 }
 
 type AvailabilityResponse = {
@@ -148,7 +194,7 @@ type AppointmentActionResponse = {
 const fallbackPetImage = '/img/mascota1.png'
 const currentPath = window.location.pathname.toLowerCase()
 const todayDate = new Date().toISOString().split('T')[0]
-const currentTab = ref<'citas' | 'servicios'>('citas')
+const currentTab = ref<'citas' | 'servicios' | 'tienda'>('citas')
 const loading = ref(true)
 const detailLoading = ref(false)
 const actionLoading = ref(false)
@@ -159,11 +205,14 @@ const filterPetId = ref('')
 const filterText = ref('')
 const citasActuales = ref<CurrentAppointment[]>([])
 const serviciosRealizados = ref<CompletedService[]>([])
+const comprasTienda = ref<StorePurchase[]>([])
 const mascotas = ref<PetOption[]>([])
 const selectedAppointment = ref<CurrentAppointmentDetail | null>(null)
 const selectedCompletedService = ref<CompletedServiceDetail | null>(null)
+const selectedStorePurchase = ref<StorePurchaseDetail | null>(null)
 const isAppointmentDetailOpen = ref(false)
 const isCompletedDetailOpen = ref(false)
+const isStorePurchaseDetailOpen = ref(false)
 const isCancelConfirmOpen = ref(false)
 const isReprogramPanelOpen = ref(false)
 const reprogramDate = ref('')
@@ -205,6 +254,21 @@ const filteredCompletedServices = computed(() =>
   })
 )
 
+const filteredStorePurchases = computed(() =>
+  comprasTienda.value.filter((purchase) => {
+    const query = normalizeText(filterText.value)
+    const matchesText =
+      !query ||
+      normalizeText(purchase.numeroPedido).includes(query) ||
+      normalizeText(purchase.articulosResumen).includes(query) ||
+      normalizeText(purchase.metodoPago).includes(query) ||
+      normalizeText(purchase.servicioNombre).includes(query) ||
+      normalizeText(purchase.mascotaNombre).includes(query)
+
+    return matchesText
+  })
+)
+
 const canManageSelectedAppointment = computed(() =>
   Boolean(selectedAppointment.value && ['pendiente', 'confirmada'].includes(selectedAppointment.value.estado))
 )
@@ -241,6 +305,7 @@ async function loadHistory() {
     const data = await apiGet<HistoryResponse>('/api/cliente/historial')
     citasActuales.value = data.citasActuales
     serviciosRealizados.value = data.serviciosRealizados
+    comprasTienda.value = data.comprasTienda
     mascotas.value = data.mascotas
   } catch (caughtError) {
     error.value = caughtError instanceof Error ? caughtError.message : 'No se pudo cargar tu historial'
@@ -287,6 +352,22 @@ async function openCompletedServiceDetail(serviceId: string) {
   }
 }
 
+async function openStorePurchaseDetail(purchaseId: string) {
+  detailLoading.value = true
+  selectedStorePurchase.value = null
+  isStorePurchaseDetailOpen.value = true
+
+  try {
+    const data = await apiGet<StorePurchaseDetailResponse>(`/api/cliente/historial/compras/${purchaseId}`)
+    selectedStorePurchase.value = data.compra
+  } catch (caughtError) {
+    error.value = caughtError instanceof Error ? caughtError.message : 'No se pudo cargar el detalle de la compra'
+    closeStorePurchaseDetail()
+  } finally {
+    detailLoading.value = false
+  }
+}
+
 function closeAppointmentDetail() {
   isAppointmentDetailOpen.value = false
   selectedAppointment.value = null
@@ -300,6 +381,11 @@ function closeAppointmentDetail() {
 function closeCompletedDetail() {
   isCompletedDetailOpen.value = false
   selectedCompletedService.value = null
+}
+
+function closeStorePurchaseDetail() {
+  isStorePurchaseDetailOpen.value = false
+  selectedStorePurchase.value = null
 }
 
 async function loadReprogramAvailability() {
@@ -523,6 +609,16 @@ function formatLabel(value: string | null) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
+function formatPaymentMethod(value: string | null) {
+  if (!value) {
+    return 'No registrado'
+  }
+
+  return value
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
 function currentAppointmentPrice(appointment: CurrentAppointment) {
   return appointment.precioFinal ?? appointment.precioMostrado ?? appointment.precioCalculado ?? appointment.precioBase
 }
@@ -544,10 +640,10 @@ function statusClass(status: string) {
   <main class="history-page">
     <section v-if="loading" class="history-shell history-state-card">
       <h1>Cargando tu historial bonito...</h1>
-      <p>Estamos reuniendo tus citas actuales y las citas realizadas para ti.</p>
+      <p>Estamos reuniendo tus citas actuales, tu historial de peluqueria y tus compras pagadas en tienda.</p>
     </section>
 
-    <section v-else-if="error && !citasActuales.length && !serviciosRealizados.length" class="history-shell history-state-card">
+    <section v-else-if="error && !citasActuales.length && !serviciosRealizados.length && !comprasTienda.length" class="history-shell history-state-card">
       <h1>No pudimos abrir tu historial</h1>
       <p>{{ error }}</p>
       <div class="history-actions">
@@ -561,10 +657,10 @@ function statusClass(status: string) {
 
       <section class="history-shell history-hero">
         <span class="history-pill">Mi historial</span>
-        <h1>Consulta tus citas activas y las citas realizadas de tu peludito</h1>
+        <h1>Consulta tus citas activas, tu historial de peluqueria y tus compras en tienda</h1>
         <p>
           Aqui puedes revisar el estado actual de tus citas, ver el detalle de cada visita y
-          conservar una memoria linda del cuidado que ha recibido tu peludito.
+          conservar una memoria linda del cuidado que ha recibido tu peludito, junto con tus compras pagadas.
         </p>
       </section>
 
@@ -572,16 +668,17 @@ function statusClass(status: string) {
         <div class="history-shell tabs-card">
           <button type="button" class="tab-button" :class="{ active: currentTab === 'citas' }" @click="currentTab = 'citas'">
             Citas actuales
-            <span>{{ citasActuales.length }}</span>
           </button>
           <button type="button" class="tab-button" :class="{ active: currentTab === 'servicios' }" @click="currentTab = 'servicios'">
-            Citas realizadas
-            <span>{{ serviciosRealizados.length }}</span>
+            Peluqueria
+          </button>
+          <button type="button" class="tab-button" :class="{ active: currentTab === 'tienda' }" @click="currentTab = 'tienda'">
+            Tienda
           </button>
         </div>
 
-        <div class="history-shell filter-card">
-          <label class="field-block">
+        <div class="history-shell filter-card" :class="{ 'single-filter': currentTab === 'tienda' }">
+          <label v-if="currentTab !== 'tienda'" class="field-block">
             <span>Filtrar por mascota</span>
             <select v-model="filterPetId">
               <option value="">Todas tus mascotas</option>
@@ -592,14 +689,18 @@ function statusClass(status: string) {
           </label>
 
           <label class="field-block">
-            <span>Buscar por nombre o servicio</span>
-            <input v-model.trim="filterText" type="text" placeholder="Ejemplo: Lulu, baño completo, confirmada...">
+            <span>{{ currentTab === 'tienda' ? 'Buscar por pedido, articulo o metodo de pago' : 'Buscar por nombre o servicio' }}</span>
+            <input
+              v-model.trim="filterText"
+              type="text"
+              :placeholder="currentTab === 'tienda' ? 'Ejemplo: PED-0001, collar, nequi...' : 'Ejemplo: Lulu, baño completo, confirmada...'"
+            >
           </label>
         </div>
       </section>
 
       <p v-if="toast" class="history-feedback success">{{ toast }}</p>
-      <p v-if="error && (citasActuales.length || serviciosRealizados.length)" class="history-feedback error">{{ error }}</p>
+      <p v-if="error && (citasActuales.length || serviciosRealizados.length || comprasTienda.length)" class="history-feedback error">{{ error }}</p>
 
       <section v-if="currentTab === 'citas'" class="history-section">
         <div v-if="!filteredCurrentAppointments.length" class="history-shell empty-card">
@@ -655,9 +756,9 @@ function statusClass(status: string) {
         </div>
       </section>
 
-      <section v-else class="history-section">
+      <section v-else-if="currentTab === 'servicios'" class="history-section">
         <div v-if="!filteredCompletedServices.length" class="history-shell empty-card">
-          <span class="history-pill subtle">Citas realizadas</span>
+          <span class="history-pill subtle">Peluqueria</span>
           <h2>Todavia no tienes citas realizadas registradas</h2>
           <p>
             Cuando tu primera cita sea completada, aquí aparecerá el resumen bonito de esa cita
@@ -703,6 +804,66 @@ function statusClass(status: string) {
 
             <div class="history-actions card-actions">
               <button type="button" class="btn-enviar" @click="openCompletedServiceDetail(service.id)">Ver detalle</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section v-else class="history-section">
+        <div v-if="!filteredStorePurchases.length" class="history-shell empty-card">
+          <span class="history-pill subtle">Compras de tienda</span>
+          <h2>Todavia no tienes compras pagadas registradas</h2>
+          <p>
+            Cuando compres articulos desde la tienda, aqui apareceran tus pedidos pagados con el
+            detalle de productos, cantidades y el valor total de cada compra.
+          </p>
+          <div class="history-actions">
+            <a href="/cliente/tienda" class="btn-enviar" @click.prevent="goTo('/cliente/tienda')">Ir a la tienda</a>
+          </div>
+        </div>
+
+        <div v-else class="cards-grid">
+          <article v-for="purchase in filteredStorePurchases" :key="purchase.id" class="history-shell history-card">
+            <div class="card-top">
+              <div class="card-pet">
+                <div class="service-icon store-icon">TV</div>
+                <div>
+                  <h2>{{ purchase.numeroPedido }}</h2>
+                  <p>{{ purchase.articulosResumen || 'Compra de articulos' }}</p>
+                </div>
+              </div>
+              <span class="status-badge completada">Pagado</span>
+            </div>
+
+            <div class="mini-grid">
+              <div>
+                <strong>Fecha de pago</strong>
+                <span>{{ formatDateTime(purchase.fechaPago) }}</span>
+              </div>
+              <div>
+                <strong>Metodo de pago</strong>
+                <span>{{ formatPaymentMethod(purchase.metodoPago) }}</span>
+              </div>
+              <div>
+                <strong>Unidades compradas</strong>
+                <span>{{ purchase.totalUnidades }}</span>
+              </div>
+              <div>
+                <strong>Total pagado</strong>
+                <span>{{ formatCurrency(purchase.total) }}</span>
+              </div>
+            </div>
+
+            <div v-if="purchase.servicioNombre || purchase.mascotaNombre" class="history-inline-note">
+              <strong>Relacionado con:</strong>
+              <span>
+                {{ purchase.servicioNombre || 'Pedido de tienda' }}
+                <template v-if="purchase.mascotaNombre"> · {{ purchase.mascotaNombre }}</template>
+              </span>
+            </div>
+
+            <div class="history-actions card-actions">
+              <button type="button" class="btn-enviar" @click="openStorePurchaseDetail(purchase.id)">Ver compra</button>
             </div>
           </article>
         </div>
@@ -888,6 +1049,60 @@ function statusClass(status: string) {
         </section>
       </div>
 
+      <div v-if="isStorePurchaseDetailOpen" class="modal-overlay" @click.self="closeStorePurchaseDetail">
+        <section class="history-shell modal-card">
+          <div class="modal-head">
+            <div>
+              <span class="history-pill">Compra de tienda</span>
+              <h2 v-if="selectedStorePurchase">{{ selectedStorePurchase.numeroPedido }}</h2>
+              <p v-if="selectedStorePurchase" class="modal-copy">
+                Aqui puedes revisar los articulos comprados, su cantidad, el metodo de pago y el total pagado.
+              </p>
+            </div>
+            <button type="button" class="modal-close" @click="closeStorePurchaseDetail">×</button>
+          </div>
+
+          <div v-if="detailLoading" class="detail-loading">Cargando el detalle de tu compra...</div>
+
+          <template v-else-if="selectedStorePurchase">
+            <div class="detail-info-grid large">
+              <div><strong>Pedido</strong><span>{{ selectedStorePurchase.numeroPedido }}</span></div>
+              <div><strong>Fecha de pago</strong><span>{{ formatDateTime(selectedStorePurchase.fechaPago) }}</span></div>
+              <div><strong>Metodo de pago</strong><span>{{ formatPaymentMethod(selectedStorePurchase.metodoPago) }}</span></div>
+              <div><strong>Referencia</strong><span>{{ selectedStorePurchase.referenciaPago || 'No registrada' }}</span></div>
+              <div><strong>Subtotal articulos</strong><span>{{ formatCurrency(selectedStorePurchase.subtotalArticulos) }}</span></div>
+              <div><strong>Subtotal cita</strong><span>{{ formatCurrency(selectedStorePurchase.subtotalCita) }}</span></div>
+              <div><strong>Total pagado</strong><span>{{ formatCurrency(selectedStorePurchase.total) }}</span></div>
+              <div><strong>Mascota vinculada</strong><span>{{ selectedStorePurchase.mascotaNombre || 'No aplica' }}</span></div>
+              <div><strong>Servicio vinculado</strong><span>{{ selectedStorePurchase.servicioNombre || 'No aplica' }}</span></div>
+              <div><strong>Fecha de cita vinculada</strong><span>{{ formatDate(selectedStorePurchase.citaFecha) }}</span></div>
+            </div>
+
+            <section class="detail-panel">
+              <span class="history-pill subtle">Articulos comprados</span>
+              <div v-if="selectedStorePurchase.items.length" class="purchase-items-list">
+                <article v-for="item in selectedStorePurchase.items" :key="item.id" class="purchase-item-row">
+                  <div>
+                    <strong>{{ item.nombreArticulo }}</strong>
+                    <span>{{ item.categoriaNombre || 'Sin categoria' }}</span>
+                  </div>
+                  <div class="purchase-item-meta">
+                    <span>{{ item.cantidad }} und</span>
+                    <span>{{ formatCurrency(item.precioUnitario) }}</span>
+                    <strong>{{ formatCurrency(item.subtotal) }}</strong>
+                  </div>
+                </article>
+              </div>
+              <div v-else class="detail-loading">No se encontraron articulos asociados a esta compra.</div>
+            </section>
+
+            <div class="history-actions modal-actions">
+              <button type="button" class="btn-secundario" @click="closeStorePurchaseDetail">Cerrar</button>
+            </div>
+          </template>
+        </section>
+      </div>
+
       <div v-if="isCancelConfirmOpen" class="modal-overlay confirm-overlay" @click.self="closeCancelConfirm">
         <section class="history-shell confirm-card">
           <div class="confirm-icon danger">!</div>
@@ -981,40 +1196,33 @@ function statusClass(status: string) {
 .history-filters {
   margin-top: 24px;
   display: grid;
-  grid-template-columns: minmax(280px, 0.7fr) minmax(0, 1.3fr);
+  grid-template-columns: minmax(360px, 0.95fr) minmax(0, 1.35fr);
   gap: 18px;
+  align-items: start;
 }
 
 .tabs-card {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
 .tab-button {
   border: 1px solid rgba(243, 203, 228, 0.92);
-  border-radius: 22px;
-  padding: 16px 18px;
+  border-radius: 24px;
+  min-height: 78px;
+  padding: 16px 14px;
   background: linear-gradient(135deg, #fff5fb 0%, #ffffff 100%);
   color: #8f176e;
   font-family: 'Montserrat', sans-serif;
   font-weight: 700;
   cursor: pointer;
   display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  align-items: center;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-}
-
-.tab-button span {
-  min-width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.92);
+  gap: 10px;
+  align-items: center;
+  text-align: center;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
 .tab-button.active {
@@ -1028,6 +1236,10 @@ function statusClass(status: string) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.filter-card.single-filter {
+  grid-template-columns: 1fr;
 }
 
 .field-block {
@@ -1133,6 +1345,11 @@ function statusClass(status: string) {
   color: #8f176e;
   font-weight: 800;
   letter-spacing: 0.08em;
+}
+
+.store-icon {
+  background: linear-gradient(145deg, rgba(238, 246, 255, 0.96) 0%, rgba(255, 241, 250, 0.96) 100%);
+  color: #6d2d91;
 }
 
 .status-badge,
@@ -1261,6 +1478,55 @@ function statusClass(status: string) {
   background: #fff3fb;
   color: #8f176e;
   font-weight: 600;
+}
+
+.history-inline-note {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(247, 243, 255, 0.96) 0%, rgba(255, 255, 255, 0.92) 100%);
+  border: 1px solid rgba(229, 215, 244, 0.94);
+  color: #6e5064;
+}
+
+.history-inline-note strong {
+  color: #8f176e;
+  margin-right: 8px;
+}
+
+.purchase-items-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.purchase-item-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 18px;
+  border-radius: 20px;
+  border: 1px solid rgba(237, 213, 228, 0.92);
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.purchase-item-row strong,
+.purchase-item-meta strong {
+  color: #8f176e;
+}
+
+.purchase-item-row span,
+.purchase-item-meta span {
+  color: #6e5064;
+}
+
+.purchase-item-meta {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  text-align: right;
 }
 
 .detail-info-grid .full-width {
@@ -1403,6 +1669,7 @@ function statusClass(status: string) {
     grid-template-columns: 1fr;
   }
 
+  .tabs-card,
   .mini-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1446,6 +1713,13 @@ function statusClass(status: string) {
   .detail-image {
     width: 100%;
     height: 240px;
+  }
+
+  .purchase-item-row,
+  .purchase-item-meta {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
   }
 }
 </style>

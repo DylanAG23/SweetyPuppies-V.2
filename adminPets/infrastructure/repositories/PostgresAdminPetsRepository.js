@@ -1,7 +1,19 @@
 const client = require('../../../baseDatos');
 const { AdminPetError } = require('../../domain/errors/AdminPetError');
+const { canonicalizeDogBreed } = require('../../../shared/dogBreedCatalog');
 
 const ACTIVE_APPOINTMENT_STATES = ['pendiente', 'confirmada', 'en_atencion'];
+
+function mapPetBreed(row) {
+  if (!row) {
+    return row;
+  }
+
+  return {
+    ...row,
+    raza: canonicalizeDogBreed(row.raza)
+  };
+}
 
 class PostgresAdminPetsRepository {
   async resolveAdminContext(sessionUser) {
@@ -155,7 +167,7 @@ class PostgresAdminPetsRepository {
       [String(identifier), ACTIVE_APPOINTMENT_STATES]
     );
 
-    return result.rows[0] || null;
+    return mapPetBreed(result.rows[0] || null);
   }
 
   async listPetHistory(petId) {
@@ -180,7 +192,7 @@ class PostgresAdminPetsRepository {
       [petId]
     );
 
-    return result.rows;
+    return result.rows.map(mapPetBreed);
   }
 
   async updatePetProfile(petId, payload) {

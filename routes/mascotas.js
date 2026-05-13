@@ -174,6 +174,7 @@ const { controller } = createAdminPetsModule();
 
 router.use(authenticateToken, authorizeRoles('administrador'));
 
+router.get('/catalogo/razas', controller.listDogBreeds);
 router.get('/', controller.listPets);
 router.get('/:id/historial', controller.getPetHistory);
 router.get('/:id', controller.getPetDetail);

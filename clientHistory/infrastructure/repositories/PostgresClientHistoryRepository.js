@@ -136,6 +136,78 @@ class PostgresClientHistoryRepository {
     }));
   }
 
+  async listStorePurchases(clientIds) {
+    const result = await client.query(
+      `
+        WITH latest_approved_payment AS (
+          SELECT DISTINCT ON (pg.pedido_id)
+            pg.pedido_id,
+            COALESCE(pg.fecha_pago, pg.created_at) AS paid_at,
+            pg.metodo_pago::text AS metodo_pago
+          FROM pagos pg
+          WHERE pg.estado = 'aprobado'
+          ORDER BY pg.pedido_id, COALESCE(pg.fecha_pago, pg.created_at) DESC, pg.id DESC
+        )
+        SELECT
+          p.id,
+          p.numero_pedido,
+          lap.paid_at,
+          COALESCE(lap.metodo_pago, p.metodo_pago::text) AS metodo_pago,
+          p.cita_id,
+          p.subtotal_cita,
+          p.subtotal_articulos,
+          p.total,
+          COUNT(pi.id)::int AS total_lineas,
+          COALESCE(SUM(pi.cantidad), 0)::int AS total_unidades,
+          STRING_AGG(
+            DISTINCT COALESCE(pi.nombre_articulo, a.nombre, 'Articulo'),
+            ', '
+            ORDER BY COALESCE(pi.nombre_articulo, a.nombre, 'Articulo')
+          ) AS articulos_resumen,
+          m.nombre AS mascota_nombre,
+          s.nombre AS servicio_nombre
+        FROM pedidos p
+        INNER JOIN latest_approved_payment lap ON lap.pedido_id = p.id
+        INNER JOIN pedido_items pi ON pi.pedido_id = p.id
+        LEFT JOIN articulos a ON a.id = pi.articulo_id
+        LEFT JOIN citas c ON c.id = p.cita_id
+        LEFT JOIN mascotas m ON m.id = c.mascota_id
+        LEFT JOIN servicios s ON s.id = c.servicio_id
+        WHERE p.cliente_id = ANY($1::uuid[])
+          AND p.estado = 'pagado'
+        GROUP BY
+          p.id,
+          p.numero_pedido,
+          lap.paid_at,
+          COALESCE(lap.metodo_pago, p.metodo_pago::text),
+          p.cita_id,
+          p.subtotal_cita,
+          p.subtotal_articulos,
+          p.total,
+          m.nombre,
+          s.nombre
+        ORDER BY lap.paid_at DESC, p.numero_pedido DESC
+      `,
+      [clientIds]
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      numeroPedido: row.numero_pedido,
+      fechaPago: row.paid_at,
+      metodoPago: row.metodo_pago,
+      citaId: row.cita_id,
+      subtotalCita: row.subtotal_cita,
+      subtotalArticulos: row.subtotal_articulos,
+      total: row.total,
+      totalLineas: Number(row.total_lineas) || 0,
+      totalUnidades: Number(row.total_unidades) || 0,
+      articulosResumen: row.articulos_resumen,
+      mascotaNombre: row.mascota_nombre,
+      servicioNombre: row.servicio_nombre
+    }));
+  }
+
   async findCurrentAppointmentDetail(appointmentId, clientIds) {
     const appointmentResult = await client.query(
       `
@@ -278,6 +350,95 @@ class PostgresClientHistoryRepository {
       precioBase: result.rows[0].precio_base,
       precioCalculado: result.rows[0].precio_calculado,
       precioFinal: result.rows[0].precio_final
+    };
+  }
+
+  async findStorePurchaseDetail(orderId, clientIds) {
+    const orderResult = await client.query(
+      `
+        WITH latest_approved_payment AS (
+          SELECT DISTINCT ON (pg.pedido_id)
+            pg.pedido_id,
+            COALESCE(pg.fecha_pago, pg.created_at) AS paid_at,
+            pg.metodo_pago::text AS metodo_pago,
+            pg.referencia_pago
+          FROM pagos pg
+          WHERE pg.estado = 'aprobado'
+          ORDER BY pg.pedido_id, COALESCE(pg.fecha_pago, pg.created_at) DESC, pg.id DESC
+        )
+        SELECT
+          p.id,
+          p.numero_pedido,
+          p.cita_id,
+          p.subtotal_cita,
+          p.subtotal_articulos,
+          p.total,
+          COALESCE(lap.metodo_pago, p.metodo_pago::text) AS metodo_pago,
+          lap.paid_at,
+          lap.referencia_pago,
+          m.nombre AS mascota_nombre,
+          s.nombre AS servicio_nombre,
+          c.fecha AS cita_fecha
+        FROM pedidos p
+        INNER JOIN latest_approved_payment lap ON lap.pedido_id = p.id
+        LEFT JOIN citas c ON c.id = p.cita_id
+        LEFT JOIN mascotas m ON m.id = c.mascota_id
+        LEFT JOIN servicios s ON s.id = c.servicio_id
+        WHERE p.id = $1::uuid
+          AND p.cliente_id = ANY($2::uuid[])
+          AND p.estado = 'pagado'
+        LIMIT 1
+      `,
+      [orderId, clientIds]
+    );
+
+    if (!orderResult.rowCount) {
+      return null;
+    }
+
+    const itemsResult = await client.query(
+      `
+        SELECT
+          pi.id,
+          pi.articulo_id,
+          COALESCE(pi.nombre_articulo, a.nombre, 'Articulo') AS nombre_articulo,
+          COALESCE(ca.nombre, 'Sin categoria') AS categoria_nombre,
+          pi.precio_unitario,
+          pi.cantidad,
+          pi.subtotal
+        FROM pedido_items pi
+        LEFT JOIN articulos a ON a.id = pi.articulo_id
+        LEFT JOIN categorias_articulos ca ON ca.id = a.categoria_id
+        WHERE pi.pedido_id = $1::uuid
+        ORDER BY nombre_articulo ASC, pi.id ASC
+      `,
+      [orderId]
+    );
+
+    const order = orderResult.rows[0];
+
+    return {
+      id: order.id,
+      numeroPedido: order.numero_pedido,
+      citaId: order.cita_id,
+      subtotalCita: order.subtotal_cita,
+      subtotalArticulos: order.subtotal_articulos,
+      total: order.total,
+      metodoPago: order.metodo_pago,
+      fechaPago: order.paid_at,
+      referenciaPago: order.referencia_pago,
+      mascotaNombre: order.mascota_nombre,
+      servicioNombre: order.servicio_nombre,
+      citaFecha: order.cita_fecha,
+      items: itemsResult.rows.map((row) => ({
+        id: row.id,
+        articuloId: row.articulo_id,
+        nombreArticulo: row.nombre_articulo,
+        categoriaNombre: row.categoria_nombre,
+        precioUnitario: row.precio_unitario,
+        cantidad: row.cantidad,
+        subtotal: row.subtotal
+      }))
     };
   }
 }

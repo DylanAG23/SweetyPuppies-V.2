@@ -1,4 +1,5 @@
 const { PetError } = require('../errors/PetError');
+const { canonicalizeDogBreed } = require('../../../shared/dogBreedCatalog');
 
 const PET_SIZE_MAP = new Map([
   ['miniatura', 'miniatura'],
@@ -25,6 +26,11 @@ function normalizeText(value) {
 function normalizeOptionalText(value) {
   const normalized = String(value || '').trim();
   return normalized ? normalized : null;
+}
+
+function normalizeDogBreed(value) {
+  const normalized = canonicalizeDogBreed(value);
+  return normalized || null;
 }
 
 function normalizeBooleanValue(value) {
@@ -62,7 +68,7 @@ function normalizePetPayload(payload) {
 
   return {
     nombre: String(payload.nombre || '').trim(),
-    raza: normalizeOptionalText(payload.raza),
+    raza: normalizeDogBreed(payload.raza),
     tamano: normalizeDatabasePetSize(payload.tamano),
     sexo: normalizeEnumValue(payload.sexo),
     edad: ageValue ? Number.parseInt(ageValue, 10) : Number.NaN,

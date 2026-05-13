@@ -24,6 +24,7 @@ function createClientHistoryController(useCases) {
           success: true,
           citasActuales: result.citasActuales,
           serviciosRealizados: result.serviciosRealizados,
+          comprasTienda: result.comprasTienda,
           mascotas: result.mascotas
         });
       } catch (error) {
@@ -52,6 +53,18 @@ function createClientHistoryController(useCases) {
         });
       } catch (error) {
         handleHttpError(res, error, 'Error al obtener el detalle del servicio realizado');
+      }
+    },
+
+    getStorePurchaseDetail: async (req, res) => {
+      try {
+        const result = await useCases.getClientStorePurchaseDetail(req.user, req.params.id);
+        res.json({
+          success: true,
+          compra: result.compra
+        });
+      } catch (error) {
+        handleHttpError(res, error, 'Error al obtener el detalle de la compra');
       }
     }
   };

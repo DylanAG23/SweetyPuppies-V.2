@@ -1,6 +1,14 @@
 const { AdminReportError } = require('../errors/AdminReportError');
 
-const TREND_METRICS = ['citas', 'ganancias'];
+const TREND_METRICS = [
+  'ingresos_combinados',
+  'ingresos_peluqueria',
+  'citas_completadas',
+  'servicios_principales',
+  'servicios_adicionales',
+  'articulos_vendidos',
+  'ingresos_tienda'
+];
 const WEEKDAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab'];
 const MONTH_LABELS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -30,7 +38,7 @@ function countDaysInclusive(startDate, endDate) {
 }
 
 function normalizeTrendMetric(value) {
-  const normalized = String(value || 'citas').trim().toLowerCase();
+  const normalized = String(value || 'ingresos_combinados').trim().toLowerCase();
 
   if (!TREND_METRICS.includes(normalized)) {
     throw new AdminReportError('Debes indicar una metrica valida para la grafica', 400, 'INVALID_TREND_METRIC');

@@ -56,9 +56,9 @@ function humanizeReportType(reportType) {
     return 'Reporte de citas realizadas';
   }
   if (reportType === 'resumen') {
-    return 'Resumen financiero 30 / 70';
+    return 'Resumen financiero combinado';
   }
-  return 'Reporte de ganancias totales';
+  return 'Reporte de ingresos del negocio';
 }
 
 function buildSummaryRows(reportType, reporte) {
@@ -81,16 +81,21 @@ function buildSummaryRows(reportType, reporte) {
   if (reportType === 'resumen') {
     return [
       ['Total ingresado', formatMoney(reporte.totalIngresado)],
+      ['Ingresos por servicios', formatMoney(reporte.totalIngresadoServicios)],
+      ['Ingresos por articulos', formatMoney(reporte.totalIngresadoArticulos)],
+      ['Pedidos pagados', formatNumber(reporte.cantidadPedidosPagados)],
       ['30% fondo de insumos / ahorro', formatMoney(reporte.fondoInsumos)],
       ['70% ganancia neta considerada', formatMoney(reporte.gananciaNeta)],
-      ['Citas realizadas', formatNumber(reporte.totalCitasRealizadas)],
-      ['Promedio por cita', formatMoney(reporte.promedioPorCita)]
+      ['Citas realizadas', formatNumber(reporte.totalCitasRealizadas)]
     ];
   }
 
   return [
     ['Total ingresado', formatMoney(reporte.totalIngresado)],
+    ['Ingresos por servicios', formatMoney(reporte.totalIngresadoServicios)],
+    ['Ingresos por articulos', formatMoney(reporte.totalIngresadoArticulos)],
     ['Citas realizadas', formatNumber(reporte.totalCitasRealizadas)],
+    ['Pedidos pagados', formatNumber(reporte.cantidadPedidosPagados)],
     ['Promedio por cita', formatMoney(reporte.promedioPorCita)]
   ];
 }
@@ -120,8 +125,29 @@ function buildDetailRows(reportType, reporte) {
         nombre: 'Ganancia neta considerada',
         detalle: '70% sugerido como utilidad neta',
         valor: formatMoney(reporte.gananciaNeta)
+      },
+      {
+        nombre: 'Pedidos pagados',
+        detalle: `${formatNumber(reporte.totalUnidadesVendidas)} unidades vendidas`,
+        valor: formatNumber(reporte.cantidadPedidosPagados)
       }
     ];
+  }
+
+  if (reportType === 'ganancias') {
+    const serviceRows = (reporte.serviciosPrincipales || []).slice(0, 5).map((item) => ({
+      nombre: `Servicio · ${item.nombre}`,
+      detalle: `${formatNumber(item.totalCitas)} citas`,
+      valor: formatMoney(item.totalIngresado)
+    }));
+
+    const articleRows = (reporte.articulosMasVendidos || []).slice(0, 5).map((item) => ({
+      nombre: `Articulo · ${item.nombre}`,
+      detalle: `${formatNumber(item.cantidadVendida)} unidades`,
+      valor: formatMoney(item.totalIngresado)
+    }));
+
+    return [...serviceRows, ...articleRows];
   }
 
   return (reporte.serviciosPrincipales || []).map((item) => ({
@@ -228,7 +254,7 @@ function drawMetaSection(doc, payload) {
     rightX,
     startY + 20,
     'Fuente',
-    'Historial de citas realizadas y servicios adicionales aplicados'
+    'Historial de citas, pedidos pagados, pagos aprobados y articulos vendidos'
   );
 
   doc.y = startY + 54;
@@ -298,8 +324,8 @@ function drawNotesSection(doc, reportType, reporte) {
   const notes = [];
 
   if (reportType === 'ganancias') {
-    notes.push(`Las ganancias reportadas provienen unicamente de citas ya completadas y registradas en historial.`);
-    notes.push(`El promedio por cita del periodo fue ${formatMoney(reporte.promedioPorCita)}.`);
+    notes.push(`Los ingresos por servicios provienen de historial_citas y los de articulos de pedidos pagados con pagos aprobados.`);
+    notes.push(`En el periodo se registraron ${formatNumber(reporte.cantidadPedidosPagados)} pedidos pagados y ${formatNumber(reporte.totalUnidadesVendidas)} unidades vendidas.`);
   } else if (reportType === 'adicionales') {
     notes.push(`Este reporte muestra el ingreso generado por servicios adicionales ya cobrados al negocio.`);
     notes.push(`Se registraron ${formatNumber(reporte.totalAplicaciones)} aplicaciones en el periodo consultado.`);
@@ -307,8 +333,8 @@ function drawNotesSection(doc, reportType, reporte) {
     notes.push(`El volumen operativo se calcula solo con citas realizadas y cerradas en el sistema.`);
     notes.push(`Los servicios principales listados ayudan a identificar en que se concentra la demanda.`);
   } else {
-    notes.push(`La distribucion 30 / 70 es una lectura interna para administracion, no reemplaza contabilidad formal.`);
-    notes.push(`El 30% se propone como reserva operativa y el 70% como ganancia neta considerada.`);
+    notes.push(`El resumen financiero ahora combina ingresos por servicios y por venta de articulos sin mezclar sus fuentes visualmente.`);
+    notes.push(`La distribucion 30 / 70 sigue siendo una lectura interna para administracion y no reemplaza contabilidad formal.`);
   }
 
   doc

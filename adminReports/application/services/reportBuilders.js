@@ -4,9 +4,15 @@ async function buildRevenueReport(dependencies, filters) {
     filtro: filters,
     reporte: {
       totalIngresado: summary.totalIngresado,
+      totalIngresadoServicios: summary.totalIngresadoServicios,
+      totalIngresadoArticulos: summary.totalIngresadoArticulos,
       totalCitasRealizadas: summary.totalCitasRealizadas,
       promedioPorCita: summary.promedioPorCita,
-      serviciosPrincipales: summary.serviciosPrincipales
+      cantidadPedidosPagados: summary.cantidadPedidosPagados,
+      totalUnidadesVendidas: summary.totalUnidadesVendidas,
+      serviciosPrincipales: summary.serviciosPrincipales,
+      articulosMasVendidos: summary.articulosMasVendidos,
+      ventasPorCategoria: summary.ventasPorCategoria
     }
   };
 }
@@ -44,8 +50,12 @@ async function buildFinancialSummaryReport(dependencies, filters) {
     filtro: filters,
     reporte: {
       ...distribution,
+      totalIngresadoServicios: summary.totalIngresadoServicios,
+      totalIngresadoArticulos: summary.totalIngresadoArticulos,
       totalCitasRealizadas: summary.totalCitasRealizadas,
-      promedioPorCita: summary.promedioPorCita
+      promedioPorCita: summary.promedioPorCita,
+      cantidadPedidosPagados: summary.cantidadPedidosPagados,
+      totalUnidadesVendidas: summary.totalUnidadesVendidas
     }
   };
 }

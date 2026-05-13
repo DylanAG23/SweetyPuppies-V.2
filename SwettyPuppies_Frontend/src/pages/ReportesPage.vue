@@ -4,9 +4,17 @@ import { apiGet } from '@/lib/api'
 import { getSession, logoutToLogin, requireRole } from '@/lib/session'
 import AdminSiteHeader from '@/components/AdminSiteHeader.vue'
 
-type ReportType = 'ganancias' | 'adicionales' | 'citas' | 'resumen'
+type ReportType = 'ganancias' | 'adicionales' | 'citas' | 'resumen' | 'tienda'
 type PeriodType = 'day' | 'week' | 'month' | 'range'
-type TrendMetric = 'citas' | 'ganancias'
+type DashboardView = 'negocio' | 'peluqueria' | 'tienda'
+type TrendMetric =
+  | 'ingresos_combinados'
+  | 'ingresos_peluqueria'
+  | 'citas_completadas'
+  | 'servicios_principales'
+  | 'servicios_adicionales'
+  | 'articulos_vendidos'
+  | 'ingresos_tienda'
 
 type ReportFilter = {
   periodo: PeriodType
@@ -22,6 +30,22 @@ type RevenueServiceItem = {
   totalIngresado: number
 }
 
+type TopArticleItem = {
+  articuloId: string | null
+  nombre: string
+  categoriaId: string | null
+  categoriaNombre: string
+  cantidadVendida: number
+  totalIngresado: number
+}
+
+type CategorySalesItem = {
+  categoriaId: string | null
+  nombre: string
+  totalCantidad: number
+  totalIngresado: number
+}
+
 type AdditionalItem = {
   id: string
   nombre: string
@@ -31,9 +55,15 @@ type AdditionalItem = {
 
 type RevenueReportPayload = {
   totalIngresado: number
+  totalIngresadoServicios: number
+  totalIngresadoArticulos: number
   totalCitasRealizadas: number
   promedioPorCita: number
+  cantidadPedidosPagados: number
+  totalUnidadesVendidas: number
   serviciosPrincipales: RevenueServiceItem[]
+  articulosMasVendidos: TopArticleItem[]
+  ventasPorCategoria: CategorySalesItem[]
 }
 
 type AdditionalReportPayload = {
@@ -51,10 +81,14 @@ type CompletedServicesReportPayload = {
 
 type FinancialSummaryPayload = {
   totalIngresado: number
+  totalIngresadoServicios: number
+  totalIngresadoArticulos: number
   fondoInsumos: number
   gananciaNeta: number
   totalCitasRealizadas: number
   promedioPorCita: number
+  cantidadPedidosPagados: number
+  totalUnidadesVendidas: number
 }
 
 type RevenueResponse = {
@@ -101,6 +135,24 @@ type TrendPayload = {
     promedio: number
     mejorEtiqueta: string | null
   }
+  tabla: TrendTablePayload
+}
+
+type TrendTableColumn = {
+  key: string
+  label: string
+  align?: 'left' | 'right' | 'center'
+  format?: 'currency' | 'number'
+}
+
+type TrendTableRow = Record<string, string | number | null>
+
+type TrendTablePayload = {
+  title: string
+  description: string
+  emptyMessage: string
+  columns: TrendTableColumn[]
+  rows: TrendTableRow[]
 }
 
 type TrendResponse = {
@@ -116,7 +168,8 @@ const downloading = ref(false)
 const error = ref('')
 const toast = ref('')
 const selectedReport = ref<ReportType>('ganancias')
-const trendMetric = ref<TrendMetric>('citas')
+const dashboardView = ref<DashboardView>('negocio')
+const trendMetric = ref<TrendMetric>('ingresos_combinados')
 const period = ref<PeriodType>('month')
 const singleDate = ref(new Date().toISOString().slice(0, 10))
 const rangeStart = ref(new Date().toISOString().slice(0, 10))
@@ -133,8 +186,8 @@ const chartPadding = { top: 28, right: 24, bottom: 54, left: 58 }
 const reportOptions = [
   {
     value: 'ganancias',
-    title: 'Ganancias totales',
-    description: 'Consulta lo ingresado por citas ya completadas y cobradas en el local.',
+    title: 'Ingresos del negocio',
+    description: 'Consulta ingresos reales por servicios de peluqueria y ventas pagadas de articulos.',
   },
   {
     value: 'adicionales',
@@ -149,9 +202,83 @@ const reportOptions = [
   {
     value: 'resumen',
     title: 'Resumen 30 / 70',
-    description: 'Visualiza la distribucion operativa entre insumos y ganancia neta considerada.',
+    description: 'Visualiza el flujo total combinado del negocio con separacion entre servicios y articulos.',
+  },
+  {
+    value: 'tienda',
+    title: 'Tienda',
+    description: 'Revisa ventas pagadas de articulos, volumen de unidades vendidas y categorias mas fuertes.',
   },
 ] as const satisfies ReadonlyArray<{ value: ReportType; title: string; description: string }>
+
+const dashboardViewOptions = [
+  {
+    value: 'negocio',
+    title: 'Negocio completo',
+    description: 'Combina peluqueria y tienda para entender el flujo total de caja.',
+  },
+  {
+    value: 'peluqueria',
+    title: 'Peluqueria',
+    description: 'Se enfoca en citas finalizadas, servicios principales, adicionales e ingresos del servicio.',
+  },
+  {
+    value: 'tienda',
+    title: 'Tienda',
+    description: 'Mira unidades vendidas e ingresos generados por articulos pagados.',
+  },
+] as const satisfies ReadonlyArray<{ value: DashboardView; title: string; description: string }>
+
+const trendMetricCatalog = {
+  negocio: [
+    {
+      value: 'ingresos_combinados',
+      label: 'Ingresos combinados',
+      description: 'Suma los ingresos de peluqueria y tienda en el mismo tramo.',
+      tone: 'currency',
+    },
+  ],
+  peluqueria: [
+    {
+      value: 'citas_completadas',
+      label: 'Citas completadas',
+      description: 'Cuenta cuantas citas finalizadas hubo en cada tramo.',
+      tone: 'count',
+    },
+    {
+      value: 'servicios_principales',
+      label: 'Servicios principales',
+      description: 'Cuenta los servicios principales realizados en el periodo.',
+      tone: 'count',
+    },
+    {
+      value: 'servicios_adicionales',
+      label: 'Servicios adicionales',
+      description: 'Cuenta adicionales realmente aplicados a citas finalizadas.',
+      tone: 'count',
+    },
+    {
+      value: 'ingresos_peluqueria',
+      label: 'Ingresos de peluqueria',
+      description: 'Mide el dinero generado por citas finalizadas.',
+      tone: 'currency',
+    },
+  ],
+  tienda: [
+    {
+      value: 'articulos_vendidos',
+      label: 'Articulos vendidos',
+      description: 'Suma las unidades vendidas de articulos pagados.',
+      tone: 'count',
+    },
+    {
+      value: 'ingresos_tienda',
+      label: 'Ingresos de tienda',
+      description: 'Mide el dinero pagado por articulos vendidos.',
+      tone: 'currency',
+    },
+  ],
+} as const
 
 const currentFilter = computed(() => {
   if (selectedReport.value === 'adicionales') {
@@ -164,6 +291,10 @@ const currentFilter = computed(() => {
 
   if (selectedReport.value === 'resumen') {
     return financialReport.value?.filtro || null
+  }
+
+  if (selectedReport.value === 'tienda') {
+    return revenueReport.value?.filtro || null
   }
 
   return revenueReport.value?.filtro || null
@@ -188,17 +319,25 @@ const summaryCards = computed(() => {
 
   if (selectedReport.value === 'resumen' && financialReport.value) {
     return [
-      { label: 'Total ingresado', value: formatCurrency(financialReport.value.reporte.totalIngresado), tone: 'pink' },
-      { label: '30% insumos', value: formatCurrency(financialReport.value.reporte.fondoInsumos), tone: 'lavender' },
-      { label: '70% ganancia neta', value: formatCurrency(financialReport.value.reporte.gananciaNeta), tone: 'mint' },
+      { label: 'Total combinado', value: formatCurrency(financialReport.value.reporte.totalIngresado), tone: 'pink' },
+      { label: 'Pedidos pagados', value: formatNumber(financialReport.value.reporte.cantidadPedidosPagados), tone: 'lavender' },
+      { label: 'Unidades vendidas', value: formatNumber(financialReport.value.reporte.totalUnidadesVendidas), tone: 'mint' },
+    ]
+  }
+
+  if (selectedReport.value === 'tienda' && revenueReport.value) {
+    return [
+      { label: 'Ingresos de tienda', value: formatCurrency(revenueReport.value.reporte.totalIngresadoArticulos), tone: 'sky' },
+      { label: 'Pedidos pagados', value: formatNumber(revenueReport.value.reporte.cantidadPedidosPagados), tone: 'lavender' },
+      { label: 'Unidades vendidas', value: formatNumber(revenueReport.value.reporte.totalUnidadesVendidas), tone: 'mint' },
     ]
   }
 
   if (revenueReport.value) {
     return [
-      { label: 'Total ingresado', value: formatCurrency(revenueReport.value.reporte.totalIngresado), tone: 'pink' },
-      { label: 'Citas realizadas', value: String(revenueReport.value.reporte.totalCitasRealizadas), tone: 'lavender' },
-      { label: 'Promedio por cita', value: formatCurrency(revenueReport.value.reporte.promedioPorCita), tone: 'sky' },
+      { label: 'Ingresos combinados', value: formatCurrency(revenueReport.value.reporte.totalIngresado), tone: 'pink' },
+      { label: 'Ingresos por servicios', value: formatCurrency(revenueReport.value.reporte.totalIngresadoServicios), tone: 'lavender' },
+      { label: 'Ingresos por articulos', value: formatCurrency(revenueReport.value.reporte.totalIngresadoArticulos), tone: 'sky' },
     ]
   }
 
@@ -209,24 +348,51 @@ const selectedOption = computed(
   () => reportOptions.find((option) => option.value === selectedReport.value) || reportOptions[0]
 )
 
-const trendPoints = computed(() => trendReport.value?.grafica.serie || [])
-
-const trendMetricLabel = computed(() =>
-  trendMetric.value === 'ganancias' ? 'Ganancias totales' : 'Cantidad de citas realizadas'
+const selectedDashboardView = computed(
+  () => dashboardViewOptions.find((option) => option.value === dashboardView.value) || dashboardViewOptions[0]
 )
 
+const availableTrendMetrics = computed(() => trendMetricCatalog[dashboardView.value])
+
+const selectedTrendMetricOption = computed(
+  () => availableTrendMetrics.value.find((option) => option.value === trendMetric.value) || availableTrendMetrics.value[0]
+)
+
+const trendPoints = computed(() => trendReport.value?.grafica.serie || [])
+
+const cumulativeTrendPoints = computed(() => {
+  let runningTotal = 0
+  return trendPoints.value.map((point) => {
+    const rawValue = Number(point.value) || 0
+    runningTotal += rawValue
+    return {
+      ...point,
+      rawValue,
+      value: runningTotal,
+    }
+  })
+})
+
+const trendMetricLabel = computed(() => selectedTrendMetricOption.value?.label || 'Metrica')
+
+const trendMetricDescription = computed(() => selectedTrendMetricOption.value?.description || '')
+
+const trendUsesCurrency = computed(() => selectedTrendMetricOption.value?.tone === 'currency')
+
+const trendTable = computed(() => trendReport.value?.grafica.tabla || null)
+
 const chartMaxValue = computed(() =>
-  Math.max(...trendPoints.value.map((point) => Number(point.value) || 0), 1)
+  Math.max(...cumulativeTrendPoints.value.map((point) => Number(point.value) || 0), 1)
 )
 
 const chartPlotPoints = computed(() => {
   const innerWidth = chartWidth - chartPadding.left - chartPadding.right
   const innerHeight = chartHeight - chartPadding.top - chartPadding.bottom
-  const lastIndex = Math.max(trendPoints.value.length - 1, 1)
+  const lastIndex = Math.max(cumulativeTrendPoints.value.length - 1, 1)
 
-  return trendPoints.value.map((point, index) => {
+  return cumulativeTrendPoints.value.map((point, index) => {
     const x =
-      trendPoints.value.length === 1
+      cumulativeTrendPoints.value.length === 1
         ? chartPadding.left + innerWidth / 2
         : chartPadding.left + (index / lastIndex) * innerWidth
     const y =
@@ -236,11 +402,25 @@ const chartPlotPoints = computed(() => {
       ...point,
       x,
       y,
+      hasMovement: point.rawValue > 0,
     }
   })
 })
 
 const chartPolyline = computed(() => chartPlotPoints.value.map((point) => `${point.x},${point.y}`).join(' '))
+
+const chartAreaPath = computed(() => {
+  if (!chartPlotPoints.value.length) {
+    return ''
+  }
+
+  const baseY = chartHeight - chartPadding.bottom
+  const firstPoint = chartPlotPoints.value[0]
+  const lastPoint = chartPlotPoints.value[chartPlotPoints.value.length - 1]
+  const linePath = chartPlotPoints.value.map((point) => `L ${point.x} ${point.y}`).join(' ')
+
+  return `M ${firstPoint.x} ${baseY} L ${firstPoint.x} ${firstPoint.y} ${linePath} L ${lastPoint.x} ${baseY} Z`
+})
 
 const chartGrid = computed(() => {
   const innerHeight = chartHeight - chartPadding.top - chartPadding.bottom
@@ -251,10 +431,7 @@ const chartGrid = computed(() => {
     return {
       y,
       value,
-      label:
-        trendMetric.value === 'ganancias'
-          ? formatCompactCurrency(value)
-          : formatNumber(value),
+      label: trendUsesCurrency.value ? formatCompactCurrency(value) : formatNumber(value),
     }
   })
 })
@@ -277,9 +454,9 @@ const trendInsightCards = computed(() => {
 
   return [
     {
-      label: trendMetric.value === 'ganancias' ? 'Ingreso acumulado del periodo' : 'Citas acumuladas del periodo',
+      label: trendUsesCurrency.value ? 'Ingreso acumulado del periodo' : 'Total acumulado del periodo',
       value:
-        trendMetric.value === 'ganancias'
+        trendUsesCurrency.value
           ? formatCurrency(trendReport.value.grafica.resumen.total)
           : formatNumber(trendReport.value.grafica.resumen.total),
       tone: 'pink',
@@ -287,7 +464,7 @@ const trendInsightCards = computed(() => {
     {
       label: 'Pico mas alto',
       value:
-        trendMetric.value === 'ganancias'
+        trendUsesCurrency.value
           ? formatCurrency(trendReport.value.grafica.resumen.maximo)
           : formatNumber(trendReport.value.grafica.resumen.maximo),
       helper: trendReport.value.grafica.resumen.mejorEtiqueta || 'Sin datos',
@@ -296,7 +473,7 @@ const trendInsightCards = computed(() => {
     {
       label: 'Promedio por tramo',
       value:
-        trendMetric.value === 'ganancias'
+        trendUsesCurrency.value
           ? formatCurrency(trendReport.value.grafica.resumen.promedio)
           : formatNumber(trendReport.value.grafica.resumen.promedio),
       tone: 'sky',
@@ -316,6 +493,25 @@ onMounted(async () => {
   await loadReport()
 })
 
+function syncDashboardSelectionWithReport() {
+  if (selectedReport.value === 'tienda') {
+    dashboardView.value = 'tienda'
+  } else if (selectedReport.value === 'adicionales' || selectedReport.value === 'citas') {
+    dashboardView.value = 'peluqueria'
+  } else {
+    dashboardView.value = 'negocio'
+  }
+
+  ensureValidTrendMetric()
+}
+
+function ensureValidTrendMetric() {
+  const allowedMetrics = availableTrendMetrics.value.map((option) => option.value)
+  if (!allowedMetrics.includes(trendMetric.value)) {
+    trendMetric.value = allowedMetrics[0]
+  }
+}
+
 function buildQueryParams(forPdf = false) {
   const params = new URLSearchParams()
   params.set('periodo', period.value)
@@ -328,7 +524,7 @@ function buildQueryParams(forPdf = false) {
   }
 
   if (forPdf) {
-    params.set('tipo', selectedReport.value)
+    params.set('tipo', selectedReport.value === 'tienda' ? 'ganancias' : selectedReport.value)
   }
 
   return params.toString()
@@ -339,6 +535,8 @@ async function loadReport() {
   error.value = ''
 
   try {
+    ensureValidTrendMetric()
+    validateDateSelection()
     const query = buildQueryParams()
     await Promise.all([loadSelectedReport(query), loadTrendReport(query)])
   } catch (caughtError) {
@@ -346,11 +544,6 @@ async function loadReport() {
   } finally {
     loading.value = false
   }
-}
-
-async function changeReport(value: ReportType) {
-  selectedReport.value = value
-  await loadReport()
 }
 
 async function loadSelectedReport(query: string) {
@@ -376,6 +569,20 @@ async function loadTrendReport(query = buildQueryParams()) {
   trendReport.value = await apiGet<TrendResponse>(`/api/reportes/grafica?${query}&metrica=${trendMetric.value}`)
 }
 
+async function handleReportSelection() {
+  syncDashboardSelectionWithReport()
+  await loadReport()
+}
+
+async function handleDashboardViewChange() {
+  ensureValidTrendMetric()
+  await loadTrendReport()
+}
+
+async function handleTrendMetricChange() {
+  await loadTrendReport()
+}
+
 async function downloadPdf() {
   const session = getSession()
   if (!session) {
@@ -387,6 +594,7 @@ async function downloadPdf() {
   error.value = ''
 
   try {
+    validateDateSelection()
     const response = await fetch(`/api/reportes/pdf?${buildQueryParams(true)}`, {
       headers: {
         Authorization: `Bearer ${session.token}`,
@@ -424,6 +632,38 @@ function showToast(message: string) {
   }, 4200)
 }
 
+function validateDateSelection() {
+  if (period.value === 'range') {
+    if (!rangeStart.value || !rangeEnd.value) {
+      throw new Error('Debes indicar una fecha inicial y una fecha final para el rango personalizado')
+    }
+
+    if (rangeStart.value > rangeEnd.value) {
+      throw new Error('La fecha inicial no puede ser mayor a la fecha final')
+    }
+
+    return
+  }
+
+  if (!singleDate.value) {
+    throw new Error('Debes indicar una fecha de referencia valida')
+  }
+}
+
+function formatTableValue(value: string | number | null, format?: 'currency' | 'number') {
+  if (format === 'currency') {
+    return formatCurrency(typeof value === 'number' ? value : Number(value) || 0)
+  }
+
+  if (format === 'number') {
+    return formatNumber(typeof value === 'number' ? value : Number(value) || 0)
+  }
+
+  return value == null ? '-' : String(value)
+}
+
+syncDashboardSelectionWithReport()
+
 function formatCurrency(value: number | null | undefined) {
   return new Intl.NumberFormat('es-CO', {
     style: 'currency',
@@ -453,7 +693,7 @@ function formatCompactCurrency(value: number | null | undefined) {
   <main class="admin-reports-page">
     <section v-if="loading" class="admin-shell state-card">
       <h1>Cargando reportes...</h1>
-      <p>Estamos preparando las cifras reales del negocio desde las citas ya completadas.</p>
+      <p>Estamos preparando las cifras reales del negocio desde servicios completados y ventas aprobadas.</p>
     </section>
 
     <section v-else-if="error && !summaryCards.length" class="admin-shell state-card">
@@ -473,15 +713,15 @@ function formatCompactCurrency(value: number | null | undefined) {
           <span class="section-kicker">Reportes del negocio</span>
           <h1>Numeros claros para tomar decisiones lindas y rentables</h1>
           <p>
-            Aqui la administradora revisa solo ingresos reales generados por citas ya realizadas,
-            separando adicionales, volumen operativo y la distribucion financiera 30 / 70.
+            Aqui la administradora revisa ingresos reales de peluqueria y de tienda, separando
+            claramente cada flujo de caja sin perder el resumen total del negocio.
           </p>
 
           <div class="hero-note-card">
             <strong>Fuente oficial</strong>
             <p>
-              Todos estos reportes salen de <code>historial_citas</code> y de los adicionales
-              realmente aplicados a citas completadas.
+              Estos reportes salen de <code>historial_citas</code>, <code>pedidos</code>,
+              <code>pagos</code> aprobados y <code>pedido_items</code> asociados a ventas reales.
             </p>
           </div>
         </div>
@@ -490,7 +730,7 @@ function formatCompactCurrency(value: number | null | undefined) {
           <div class="filter-grid">
             <label class="field-group">
               <span>Tipo de reporte</span>
-              <select v-model="selectedReport" @change="loadReport">
+              <select v-model="selectedReport" @change="handleReportSelection">
                 <option v-for="option in reportOptions" :key="option.value" :value="option.value">
                   {{ option.title }}
                 </option>
@@ -549,24 +789,39 @@ function formatCompactCurrency(value: number | null | undefined) {
           <div>
             <span class="section-kicker">Dashboard estadistico</span>
             <h2>Grafica comparativa del comportamiento del negocio</h2>
+            <p class="chart-heading-note">{{ trendMetricLabel }}</p>
           </div>
           <small class="period-label">{{ currentFilter?.label || 'Periodo por definir' }}</small>
         </div>
 
         <div class="chart-toolbar">
           <label class="field-group compact-field">
+            <span>Vista del dashboard</span>
+            <select v-model="dashboardView" @change="handleDashboardViewChange">
+              <option v-for="option in dashboardViewOptions" :key="option.value" :value="option.value">
+                {{ option.title }}
+              </option>
+            </select>
+          </label>
+
+          <label class="field-group compact-field">
             <span>Metrica a visualizar</span>
-            <select v-model="trendMetric" @change="loadTrendReport()">
-              <option value="citas">Cantidad de citas realizadas</option>
-              <option value="ganancias">Ganancias totales</option>
+            <select v-model="trendMetric" @change="handleTrendMetricChange">
+              <option v-for="option in availableTrendMetrics" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
             </select>
           </label>
 
           <p class="chart-caption">
-            Explora el comportamiento por {{ trendMetricLabel.toLowerCase() }} usando el mismo filtro de
-            dia, semana, mes o rango personalizado.
+            {{ selectedDashboardView.description }}
+            {{ trendMetricDescription }}
           </p>
         </div>
+
+        <p class="chart-mode-note">
+          La curva se muestra en formato acumulado para que el crecimiento del periodo se vea con claridad.
+        </p>
 
         <div class="summary-grid trend-insights">
           <article v-for="card in trendInsightCards" :key="card.label" class="summary-card" :class="card.tone">
@@ -599,10 +854,19 @@ function formatCompactCurrency(value: number | null | undefined) {
               {{ grid.label }}
             </text>
 
+            <path v-if="chartAreaPath" :d="chartAreaPath" class="trend-area" />
             <polyline :points="chartPolyline" class="trend-line" />
 
             <template v-for="(point, index) in chartPlotPoints" :key="point.key">
-              <circle :cx="point.x" :cy="point.y" r="6" class="trend-dot" />
+              <text
+                v-if="point.hasMovement && (trendUsesCurrency || point.rawValue <= 6)"
+                :x="point.x"
+                :y="point.y - 12"
+                class="movement-label"
+                text-anchor="middle"
+              >
+                {{ trendUsesCurrency ? formatCompactCurrency(point.rawValue) : formatNumber(point.rawValue) }}
+              </text>
               <text
                 v-if="index % chartLabelStep === 0 || index === chartPlotPoints.length - 1"
                 :x="point.x"
@@ -617,6 +881,45 @@ function formatCompactCurrency(value: number | null | undefined) {
         </div>
         <div v-else class="empty-box">
           Todavia no hay datos suficientes para construir la grafica del periodo consultado.
+        </div>
+
+        <div v-if="trendTable" class="trend-table-shell">
+          <div class="mini-section-header">
+            <div>
+              <span class="section-kicker">Tabla dinamica</span>
+              <h3>{{ trendTable.title }}</h3>
+            </div>
+          </div>
+
+          <p class="trend-table-description">{{ trendTable.description }}</p>
+
+          <div v-if="trendTable.rows.length" class="dynamic-table-wrap">
+            <table class="dynamic-table">
+              <thead>
+                <tr>
+                  <th
+                    v-for="column in trendTable.columns"
+                    :key="column.key"
+                    :class="column.align === 'right' ? 'align-right' : ''"
+                  >
+                    {{ column.label }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(row, index) in trendTable.rows" :key="`trend-row-${index}`">
+                  <td
+                    v-for="column in trendTable.columns"
+                    :key="`${index}-${column.key}`"
+                    :class="column.align === 'right' ? 'align-right' : ''"
+                  >
+                    {{ formatTableValue(row[column.key], column.format) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="empty-box compact-empty">{{ trendTable.emptyMessage }}</div>
         </div>
       </section>
 
@@ -633,22 +936,100 @@ function formatCompactCurrency(value: number | null | undefined) {
         <p v-if="error" class="inline-error">{{ error }}</p>
 
         <template v-if="selectedReport === 'ganancias' && revenueReport">
-          <div class="insight-card">
-            <strong>Ingreso promedio por cita</strong>
-            <span>{{ formatCurrency(revenueReport.reporte.promedioPorCita) }}</span>
-            <small>Calculado solo con citas completadas dentro del periodo.</small>
-          </div>
-
-          <div v-if="revenueReport.reporte.serviciosPrincipales.length" class="report-list">
-            <article v-for="item in revenueReport.reporte.serviciosPrincipales" :key="item.nombre" class="report-row">
-              <div>
-                <strong>{{ item.nombre }}</strong>
-                <small>{{ formatNumber(item.totalCitas) }} citas realizadas</small>
-              </div>
-              <span>{{ formatCurrency(item.totalIngresado) }}</span>
+          <div class="dual-flow-grid">
+            <article class="flow-card service-flow">
+              <span class="flow-badge">Servicios de peluqueria</span>
+              <strong>{{ formatCurrency(revenueReport.reporte.totalIngresadoServicios) }}</strong>
+              <small>{{ formatNumber(revenueReport.reporte.totalCitasRealizadas) }} citas completadas en el periodo</small>
+            </article>
+            <article class="flow-card article-flow">
+              <span class="flow-badge">Venta de articulos</span>
+              <strong>{{ formatCurrency(revenueReport.reporte.totalIngresadoArticulos) }}</strong>
+              <small>
+                {{ formatNumber(revenueReport.reporte.cantidadPedidosPagados) }} pedidos pagados y
+                {{ formatNumber(revenueReport.reporte.totalUnidadesVendidas) }} unidades vendidas
+              </small>
             </article>
           </div>
-          <div v-else class="empty-box">No hubo citas realizadas en el periodo consultado.</div>
+
+          <div class="insight-card">
+            <strong>Total general del periodo</strong>
+            <span>{{ formatCurrency(revenueReport.reporte.totalIngresado) }}</span>
+            <small>
+              El promedio por cita completada fue de
+              {{ formatCurrency(revenueReport.reporte.promedioPorCita) }}.
+            </small>
+          </div>
+
+          <div class="split-panels">
+            <article class="section-panel">
+              <div class="mini-section-header">
+                <div>
+                  <span class="section-kicker">Servicios</span>
+                  <h3>Ingresos por servicios principales</h3>
+                </div>
+              </div>
+
+              <div v-if="revenueReport.reporte.serviciosPrincipales.length" class="report-list">
+                <article v-for="item in revenueReport.reporte.serviciosPrincipales" :key="item.nombre" class="report-row">
+                  <div>
+                    <strong>{{ item.nombre }}</strong>
+                    <small>{{ formatNumber(item.totalCitas) }} citas realizadas</small>
+                  </div>
+                  <span>{{ formatCurrency(item.totalIngresado) }}</span>
+                </article>
+              </div>
+              <div v-else class="empty-box compact-empty">No hubo citas realizadas en el periodo consultado.</div>
+            </article>
+
+            <article class="section-panel">
+              <div class="mini-section-header">
+                <div>
+                  <span class="section-kicker">Tienda</span>
+                  <h3>Articulos mas vendidos</h3>
+                </div>
+              </div>
+
+              <div v-if="revenueReport.reporte.articulosMasVendidos.length" class="report-list">
+                <article
+                  v-for="item in revenueReport.reporte.articulosMasVendidos"
+                  :key="`${item.articuloId || item.nombre}`"
+                  class="report-row"
+                >
+                  <div>
+                    <strong>{{ item.nombre }}</strong>
+                    <small>
+                      {{ item.categoriaNombre }} · {{ formatNumber(item.cantidadVendida) }} unidades
+                    </small>
+                  </div>
+                  <span>{{ formatCurrency(item.totalIngresado) }}</span>
+                </article>
+              </div>
+              <div v-else class="empty-box compact-empty">Todavia no hay articulos pagados en el periodo consultado.</div>
+            </article>
+          </div>
+
+          <div class="section-panel section-panel-full">
+            <div class="mini-section-header">
+              <div>
+                <span class="section-kicker">Categorias</span>
+                <h3>Ventas por categoria</h3>
+              </div>
+            </div>
+
+            <div v-if="revenueReport.reporte.ventasPorCategoria.length" class="category-grid">
+              <article
+                v-for="item in revenueReport.reporte.ventasPorCategoria"
+                :key="`${item.categoriaId || item.nombre}`"
+                class="category-card"
+              >
+                <strong>{{ item.nombre }}</strong>
+                <span>{{ formatCurrency(item.totalIngresado) }}</span>
+                <small>{{ formatNumber(item.totalCantidad) }} unidades vendidas</small>
+              </article>
+            </div>
+            <div v-else class="empty-box compact-empty">No hubo ventas pagadas para agrupar por categoria.</div>
+          </div>
         </template>
 
         <template v-else-if="selectedReport === 'adicionales' && additionalReport">
@@ -678,9 +1059,25 @@ function formatCompactCurrency(value: number | null | undefined) {
         </template>
 
         <template v-else-if="selectedReport === 'resumen' && financialReport">
+          <div class="dual-flow-grid">
+            <article class="flow-card service-flow">
+              <span class="flow-badge">Caja por servicios</span>
+              <strong>{{ formatCurrency(financialReport.reporte.totalIngresadoServicios) }}</strong>
+              <small>{{ formatNumber(financialReport.reporte.totalCitasRealizadas) }} citas realizadas</small>
+            </article>
+            <article class="flow-card article-flow">
+              <span class="flow-badge">Caja por articulos</span>
+              <strong>{{ formatCurrency(financialReport.reporte.totalIngresadoArticulos) }}</strong>
+              <small>
+                {{ formatNumber(financialReport.reporte.cantidadPedidosPagados) }} pedidos pagados y
+                {{ formatNumber(financialReport.reporte.totalUnidadesVendidas) }} unidades vendidas
+              </small>
+            </article>
+          </div>
+
           <div class="financial-split">
             <article class="financial-card total">
-              <strong>Total ingresado</strong>
+              <strong>Total ingresado combinado</strong>
               <span>{{ formatCurrency(financialReport.reporte.totalIngresado) }}</span>
             </article>
             <article class="financial-card reserve">
@@ -690,6 +1087,74 @@ function formatCompactCurrency(value: number | null | undefined) {
             <article class="financial-card net">
               <strong>70% ganancia neta considerada</strong>
               <span>{{ formatCurrency(financialReport.reporte.gananciaNeta) }}</span>
+            </article>
+          </div>
+        </template>
+
+        <template v-else-if="selectedReport === 'tienda' && revenueReport">
+          <div class="dual-flow-grid">
+            <article class="flow-card article-flow">
+              <span class="flow-badge">Ingresos de articulos</span>
+              <strong>{{ formatCurrency(revenueReport.reporte.totalIngresadoArticulos) }}</strong>
+              <small>
+                {{ formatNumber(revenueReport.reporte.cantidadPedidosPagados) }} pedidos pagados y
+                {{ formatNumber(revenueReport.reporte.totalUnidadesVendidas) }} unidades vendidas
+              </small>
+            </article>
+            <article class="flow-card service-flow">
+              <span class="flow-badge">Contexto del negocio</span>
+              <strong>{{ formatCurrency(revenueReport.reporte.totalIngresado) }}</strong>
+              <small>Asi comparas la tienda frente al total combinado del periodo.</small>
+            </article>
+          </div>
+
+          <div class="split-panels">
+            <article class="section-panel">
+              <div class="mini-section-header">
+                <div>
+                  <span class="section-kicker">Top ventas</span>
+                  <h3>Articulos mas vendidos</h3>
+                </div>
+              </div>
+
+              <div v-if="revenueReport.reporte.articulosMasVendidos.length" class="report-list">
+                <article
+                  v-for="item in revenueReport.reporte.articulosMasVendidos"
+                  :key="`${item.articuloId || item.nombre}-tienda`"
+                  class="report-row"
+                >
+                  <div>
+                    <strong>{{ item.nombre }}</strong>
+                    <small>{{ item.categoriaNombre }} · {{ formatNumber(item.cantidadVendida) }} unidades</small>
+                  </div>
+                  <span>{{ formatCurrency(item.totalIngresado) }}</span>
+                </article>
+              </div>
+              <div v-else class="empty-box compact-empty">Todavia no hay articulos pagados en el periodo consultado.</div>
+            </article>
+
+            <article class="section-panel">
+              <div class="mini-section-header">
+                <div>
+                  <span class="section-kicker">Categorias</span>
+                  <h3>Ventas por categoria</h3>
+                </div>
+              </div>
+
+              <div v-if="revenueReport.reporte.ventasPorCategoria.length" class="report-list">
+                <article
+                  v-for="item in revenueReport.reporte.ventasPorCategoria"
+                  :key="`${item.categoriaId || item.nombre}-categoria`"
+                  class="report-row"
+                >
+                  <div>
+                    <strong>{{ item.nombre }}</strong>
+                    <small>{{ formatNumber(item.totalCantidad) }} unidades vendidas</small>
+                  </div>
+                  <span>{{ formatCurrency(item.totalIngresado) }}</span>
+                </article>
+              </div>
+              <div v-else class="empty-box compact-empty">No hubo categorias con ventas pagadas en el periodo consultado.</div>
             </article>
           </div>
         </template>
@@ -881,6 +1346,12 @@ function formatCompactCurrency(value: number | null | undefined) {
   font-size: 2rem;
 }
 
+.chart-heading-note {
+  margin: 10px 0 0;
+  color: #7a6072;
+  font-weight: 700;
+}
+
 .chart-dashboard {
   margin-bottom: 20px;
 }
@@ -902,6 +1373,12 @@ function formatCompactCurrency(value: number | null | undefined) {
   color: #6f5a6d;
   max-width: 560px;
   line-height: 1.6;
+}
+
+.chart-mode-note {
+  margin: -4px 0 16px;
+  color: #8a6b82;
+  font-weight: 700;
 }
 
 .trend-insights {
@@ -937,16 +1414,22 @@ function formatCompactCurrency(value: number | null | undefined) {
 
 .trend-line {
   fill: none;
-  stroke: #d32fb4;
-  stroke-width: 4;
+  stroke: #c61aa4;
+  stroke-width: 3.2;
   stroke-linejoin: round;
   stroke-linecap: round;
+  filter: drop-shadow(0 10px 22px rgba(198, 26, 164, 0.16));
 }
 
-.trend-dot {
-  fill: #ffffff;
-  stroke: #d32fb4;
-  stroke-width: 4;
+.trend-area {
+  fill: rgba(198, 26, 164, 0.12);
+}
+
+.movement-label {
+  fill: #7c1b67;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
 .period-label {
@@ -985,6 +1468,168 @@ function formatCompactCurrency(value: number | null | undefined) {
 .report-list {
   display: grid;
   gap: 14px;
+  margin-top: 18px;
+}
+
+.trend-table-shell {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(245, 210, 231, 0.95);
+}
+
+.trend-table-description {
+  margin: 10px 0 0;
+  color: #6f5a6d;
+  line-height: 1.6;
+}
+
+.dynamic-table-wrap {
+  margin-top: 18px;
+  overflow: auto;
+  border-radius: 24px;
+  border: 1px solid rgba(245, 210, 231, 0.95);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.99), rgba(250, 247, 255, 0.98));
+}
+
+.dynamic-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 840px;
+}
+
+.dynamic-table th,
+.dynamic-table td {
+  padding: 16px 18px;
+  border-bottom: 1px solid rgba(245, 210, 231, 0.72);
+  text-align: left;
+  color: #51304c;
+}
+
+.dynamic-table th {
+  position: sticky;
+  top: 0;
+  background: rgba(255, 247, 252, 0.98);
+  color: #8f176e;
+  font-size: 0.92rem;
+  font-weight: 800;
+  z-index: 1;
+}
+
+.dynamic-table tbody tr:nth-child(even) {
+  background: rgba(250, 246, 255, 0.55);
+}
+
+.dynamic-table tbody tr:hover {
+  background: rgba(244, 233, 248, 0.78);
+}
+
+.align-right {
+  text-align: right !important;
+}
+
+.dual-flow-grid,
+.split-panels,
+.category-grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.dual-flow-grid,
+.split-panels {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.flow-card,
+.section-panel,
+.category-card {
+  border-radius: 26px;
+  border: 1px solid rgba(245, 210, 231, 0.95);
+}
+
+.flow-card {
+  padding: 22px 24px;
+}
+
+.flow-card strong {
+  display: block;
+  margin-top: 14px;
+  font-size: 2rem;
+  color: #51304c;
+}
+
+.flow-card small,
+.category-card small {
+  display: block;
+  margin-top: 10px;
+  color: #6f5a6d;
+  line-height: 1.5;
+}
+
+.service-flow {
+  background: linear-gradient(135deg, rgba(255, 245, 251, 0.98), rgba(255, 255, 255, 0.98));
+}
+
+.article-flow {
+  background: linear-gradient(135deg, rgba(238, 249, 255, 0.98), rgba(255, 255, 255, 0.98));
+}
+
+.flow-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  color: #8f176e;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.section-panel {
+  padding: 22px;
+  background: linear-gradient(135deg, rgba(255, 249, 252, 0.98), rgba(238, 249, 255, 0.98));
+}
+
+.section-panel-full {
+  margin-top: 18px;
+}
+
+.mini-section-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.mini-section-header h3 {
+  margin: 12px 0 0;
+  color: #94186f;
+  font-size: 1.25rem;
+}
+
+.category-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.category-card {
+  padding: 20px;
+  background: linear-gradient(135deg, rgba(247, 242, 255, 0.98), rgba(255, 255, 255, 0.98));
+}
+
+.category-card strong {
+  display: block;
+  color: #94186f;
+}
+
+.category-card span {
+  display: block;
+  margin-top: 12px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #51304c;
+}
+
+.compact-empty {
   margin-top: 18px;
 }
 
@@ -1044,7 +1689,10 @@ function formatCompactCurrency(value: number | null | undefined) {
 
 @media (max-width: 1080px) {
   .hero-card,
-  .financial-split {
+  .financial-split,
+  .dual-flow-grid,
+  .split-panels,
+  .category-grid {
     grid-template-columns: 1fr;
   }
 

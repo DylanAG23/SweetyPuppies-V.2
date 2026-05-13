@@ -17,6 +17,18 @@ function handleHttpError(res, error, defaultMessage) {
 
 function createAdminPetsController(useCases) {
   return {
+    listDogBreeds: async (req, res) => {
+      try {
+        const result = await useCases.listAdminDogBreeds(req.user);
+        res.json({
+          success: true,
+          razas: result.razas
+        });
+      } catch (error) {
+        handleHttpError(res, error, 'Error al cargar el catalogo de razas');
+      }
+    },
+
     listPets: async (req, res) => {
       try {
         const result = await useCases.listAdminPets(req.user, req.query);

@@ -436,6 +436,7 @@ function runPetUpload(req, res, next) {
 
 router.use(authenticateToken, authorizeRoles('cliente'));
 
+router.get('/catalogo/razas', controller.listDogBreeds);
 router.get('/', controller.listPets);
 router.get('/:id', controller.getPet);
 router.post('/', runPetUpload, controller.createPet);

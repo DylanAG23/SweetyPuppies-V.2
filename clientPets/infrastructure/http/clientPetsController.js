@@ -30,6 +30,18 @@ function handleHttpError(error, res) {
 
 function createClientPetsController(useCases) {
   return {
+    listDogBreeds: async (req, res) => {
+      try {
+        const result = await useCases.listClientDogBreeds();
+        res.json({
+          success: true,
+          razas: result.razas
+        });
+      } catch (error) {
+        handleHttpError(error, res);
+      }
+    },
+
     listPets: async (req, res) => {
       try {
         const result = await useCases.listClientPets(req.user);

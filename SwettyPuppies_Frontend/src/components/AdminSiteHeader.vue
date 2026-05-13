@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { logoutToLogin } from '@/lib/session'
+import { getSession, logoutToLogin } from '@/lib/session'
 import { navigateTo } from '@/lib/navigation'
 
 const props = defineProps<{
   currentPath: string
+  adminName?: string
+  adminShortName?: string
 }>()
 
 const STORAGE_KEY = 'sweety-admin-sidebar-collapsed'
@@ -17,6 +19,7 @@ const navItems = [
   { label: 'Mascotas', href: '/admin/mascotas', icon: 'MS' },
   { label: 'Gestión de citas', href: '/admin/gestion', icon: 'GC' },
   { label: 'Servicios', href: '/admin/servicios', icon: 'SV' },
+  { label: 'Inventario', href: '/admin/inventario', icon: 'IV' },
   { label: 'Contenido', href: '/admin/contenido', icon: 'CT' },
   { label: 'Reportes', href: '/admin/reportes', icon: 'RP' },
 ]
@@ -26,6 +29,27 @@ const mobileOpen = ref(false)
 const isMobile = ref(false)
 
 const activeItem = computed(() => navItems.find((item) => isActive(item.href)) ?? navItems[0])
+const session = computed(() => getSession())
+const adminDisplayName = computed(() => {
+  if (props.adminName?.trim()) {
+    return props.adminName.trim()
+  }
+  const nombre = session.value?.userData?.nombre?.trim() || 'Administrador'
+  const apellido = session.value?.userData?.apellido?.trim() || ''
+  return [nombre, apellido].filter(Boolean).join(' ')
+})
+const adminShortName = computed(() => {
+  if (props.adminShortName?.trim()) {
+    return props.adminShortName.trim()
+  }
+
+  if (props.adminName?.trim()) {
+    return props.adminName.trim().split(' ')[0] || 'Administrador'
+  }
+
+  return session.value?.userData?.nombre?.trim() || 'Administrador'
+})
+const adminAvatar = computed(() => adminShortName.value.slice(0, 1).toUpperCase())
 const todayLabel = computed(() =>
   new Intl.DateTimeFormat('es-CO', {
     weekday: 'short',
@@ -152,9 +176,9 @@ onUnmounted(() => {
 
     <div class="sidebar-footer">
       <div class="sidebar-user">
-        <span class="sidebar-user-avatar">A</span>
+        <span class="sidebar-user-avatar">{{ adminAvatar }}</span>
         <div v-if="!collapsed || isMobile" class="sidebar-user-copy">
-          <strong>Administrador</strong>
+          <strong>{{ adminShortName }}</strong>
           <small>Panel operativo</small>
         </div>
       </div>
@@ -186,9 +210,9 @@ onUnmounted(() => {
     <div class="topbar-right">
       <span class="topbar-date">{{ todayLabel }}</span>
       <div class="topbar-profile">
-        <span class="topbar-profile-avatar">A</span>
+        <span class="topbar-profile-avatar">{{ adminAvatar }}</span>
         <div class="topbar-profile-copy">
-          <strong>Administrador</strong>
+          <strong>{{ adminDisplayName }}</strong>
           <small>Administración</small>
         </div>
       </div>

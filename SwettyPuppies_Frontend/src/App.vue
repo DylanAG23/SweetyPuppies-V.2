@@ -9,6 +9,7 @@ import AdminPlaceholderPage from './pages/AdminPlaceholderPage.vue'
 import ClientesPage from './pages/ClientesPage.vue'
 import MascotasPage from './pages/MascotasPage.vue'
 import ServiciosPage from './pages/ServiciosPage.vue'
+import AdminInventoryPage from './pages/AdminInventoryPage.vue'
 import ImagenesPage from './pages/ImagenesPage.vue'
 import ReportesPage from './pages/ReportesPage.vue'
 import ClienteDashboardPage from './pages/ClienteDashboardPage.vue'
@@ -16,6 +17,10 @@ import ClientProfilePage from './pages/ClientProfilePage.vue'
 import ClientPetsPage from './pages/ClientPetsPage.vue'
 import ClientBookAppointmentPage from './pages/ClientBookAppointmentPage.vue'
 import ClientHistoryPage from './pages/ClientHistoryPage.vue'
+import ClientStorePage from './pages/ClientStorePage.vue'
+import ClientCartPage from './pages/ClientCartPage.vue'
+import ClientOrderSummaryPage from './pages/ClientOrderSummaryPage.vue'
+import ClientPaymentPage from './pages/ClientPaymentPage.vue'
 import NotFoundPage from './pages/NotFoundPage.vue'
 
 const currentPath = ref(window.location.pathname.toLowerCase())
@@ -32,6 +37,7 @@ const adminRoutes = new Set([
   '/admin/gestion/citas',
   '/admin/gestion/servicios',
   '/admin/servicios',
+  '/admin/inventario',
   '/admin/adicionales',
   '/admin/bloqueos',
   '/admin/contenido',
@@ -68,6 +74,7 @@ const routes = new Map<
   ['/admin/gestion/citas', { component: AdminManagementPage, props: { initialTab: 'citas' } }],
   ['/admin/gestion/servicios', { component: AdminManagementPage, props: { initialTab: 'servicios' } }],
   ['/admin/servicios', { component: ServiciosPage, props: { initialCategory: 'principales' } }],
+  ['/admin/inventario', { component: AdminInventoryPage }],
   ['/admin/contenido', { component: ImagenesPage }],
   ['/admin/galeria', { component: ImagenesPage }],
   ['/admin/reportes', { component: ReportesPage }],
@@ -132,6 +139,30 @@ const routes = new Map<
     '/cliente/perfil',
     {
       component: ClientProfilePage,
+    },
+  ],
+  [
+    '/cliente/tienda',
+    {
+      component: ClientStorePage,
+    },
+  ],
+  [
+    '/cliente/carrito',
+    {
+      component: ClientCartPage,
+    },
+  ],
+  [
+    '/cliente/pedido',
+    {
+      component: ClientOrderSummaryPage,
+    },
+  ],
+  [
+    '/cliente/pago',
+    {
+      component: ClientPaymentPage,
     },
   ],
 ])

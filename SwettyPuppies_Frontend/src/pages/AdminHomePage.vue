@@ -97,6 +97,7 @@ const quickActions = [
   { title: 'Revisar citas pendientes', href: '/admin/agenda', tone: 'blue' },
   { title: 'Gestionar servicios', href: '/admin/servicios', tone: 'pink' },
   { title: 'Gestionar citas', href: '/admin/gestion', tone: 'blue' },
+  { title: 'Abrir inventario', href: '/admin/inventario', tone: 'pink' },
 ]
 
 const moduleCards = [
@@ -129,6 +130,12 @@ const moduleCards = [
     description: 'Administra servicios fijos, adicionales y tarifas del catalogo real que ofrece Sweety Puppies.',
     href: '/admin/servicios',
     badge: 'Servicios',
+  },
+  {
+    title: 'Inventario',
+    description: 'Gestiona articulos, existencias, alertas de stock bajo y movimientos de inventario del local.',
+    href: '/admin/inventario',
+    badge: 'Inventario',
   },
   {
     title: 'Servicios adicionales',
@@ -230,7 +237,11 @@ function formatLabel(value: string | null) {
     </section>
 
     <template v-else-if="payload">
-      <AdminSiteHeader :current-path="currentPath" />
+      <AdminSiteHeader
+        :current-path="currentPath"
+        :admin-name="`${payload.profile.nombre} ${payload.profile.apellido}`.trim()"
+        :admin-short-name="payload.profile.nombre"
+      />
 
       <section class="admin-shell hero-card">
         <div class="hero-main">

@@ -14,6 +14,10 @@ const navItems = [
   { label: 'Inicio', href: '/cliente', icon: 'IN' },
   { label: 'Mi perfil', href: '/cliente/perfil', icon: 'PF' },
   { label: 'Mis mascotas', href: '/cliente/mascotas', icon: 'MS' },
+  { label: 'Tienda', href: '/cliente/tienda', icon: 'TD' },
+  { label: 'Carrito', href: '/cliente/carrito', icon: 'CR' },
+  { label: 'Pedido', href: '/cliente/pedido', icon: 'PD' },
+  { label: 'Pago', href: '/cliente/pago', icon: 'PG' },
   { label: 'Agendar cita', href: '/cliente/citas/nueva', icon: 'CT' },
   { label: 'Historial', href: '/cliente/historial', icon: 'HC' },
 ]

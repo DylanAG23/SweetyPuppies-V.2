@@ -1,4 +1,5 @@
 const { listClientPets } = require('./application/useCases/listClientPets');
+const { listClientDogBreeds } = require('./application/useCases/listClientDogBreeds');
 const { getClientPet } = require('./application/useCases/getClientPet');
 const { createClientPet } = require('./application/useCases/createClientPet');
 const { updateClientPet } = require('./application/useCases/updateClientPet');
@@ -8,15 +9,18 @@ const { createClientPetsController } = require('./infrastructure/http/clientPets
 const { PostgresClientPetsRepository } = require('./infrastructure/repositories/PostgresClientPetsRepository');
 const { SupabasePetAssetStorageService } = require('./infrastructure/services/SupabasePetAssetStorageService');
 const validation = require('./domain/services/petValidation');
+const breedCatalog = require('../shared/dogBreedCatalog');
 
 function createClientPetsModule() {
   const dependencies = {
     petRepository: new PostgresClientPetsRepository(),
     assetStorageService: new SupabasePetAssetStorageService(),
-    validation
+    validation,
+    breedCatalog
   };
 
   const useCases = {
+    listClientDogBreeds: () => listClientDogBreeds(dependencies),
     listClientPets: (sessionUser) => listClientPets(dependencies, sessionUser),
     getClientPet: (sessionUser, petId) => getClientPet(dependencies, sessionUser, petId),
     createClientPet: (sessionUser, payload, files) => createClientPet(dependencies, sessionUser, payload, files),

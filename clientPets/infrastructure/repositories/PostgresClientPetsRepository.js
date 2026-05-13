@@ -1,5 +1,17 @@
 const client = require('../../../baseDatos');
 const { PetError } = require('../../domain/errors/PetError');
+const { canonicalizeDogBreed } = require('../../../shared/dogBreedCatalog');
+
+function mapPetBreed(row) {
+  if (!row) {
+    return row;
+  }
+
+  return {
+    ...row,
+    raza: canonicalizeDogBreed(row.raza)
+  };
+}
 
 class PostgresClientPetsRepository {
   async resolveClientContext(sessionUser) {
@@ -70,7 +82,7 @@ class PostgresClientPetsRepository {
       [clientIds]
     );
 
-    return result.rows;
+    return result.rows.map(mapPetBreed);
   }
 
   async findOwnedPetById(petId, clientIds) {
@@ -111,7 +123,7 @@ class PostgresClientPetsRepository {
       throw new PetError('Mascota no encontrada', 404, 'PET_NOT_FOUND');
     }
 
-    return result.rows[0];
+    return mapPetBreed(result.rows[0]);
   }
 
   async create(payload) {
@@ -188,7 +200,7 @@ class PostgresClientPetsRepository {
       ]
     );
 
-    return result.rows[0];
+    return mapPetBreed(result.rows[0]);
   }
 
   async update(petId, payload) {
@@ -261,7 +273,7 @@ class PostgresClientPetsRepository {
       ]
     );
 
-    return result.rows[0];
+    return mapPetBreed(result.rows[0]);
   }
 
   async updateStatus(petId, activo) {
@@ -299,7 +311,7 @@ class PostgresClientPetsRepository {
       [petId, activo]
     );
 
-    return result.rows[0];
+    return mapPetBreed(result.rows[0]);
   }
 
   async delete(petId) {
